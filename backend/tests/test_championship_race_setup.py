@@ -24,6 +24,7 @@ def seed_board(
     maps=(("mappa-1.webp", 1), ("mappa-2.webp", 2)),
     events=(("evento-1.webp", 1),),
     event_effects=None,
+    event_sponsors=None,
 ):
     # Media e catalogo JSON del servizio vengono sostituiti solo nel test.
     media = tmp_path / "media"
@@ -45,6 +46,8 @@ def seed_board(
             }
             if folder == "events" and event_effects and card_id in event_effects:
                 card["effetto"] = event_effects[card_id]
+            if folder == "events" and event_sponsors and card_id in event_sponsors:
+                card["sponsor"] = event_sponsors[card_id]
             catalog.append(card)
         (json_dir / filename).write_text(json.dumps(catalog), encoding="utf-8")
     monkeypatch.setattr(board_pools, "MEDIA_DIR", media)
@@ -169,9 +172,17 @@ def test_map_card_counts_reads_matching_map(monkeypatch, tmp_path):
     json_dir = tmp_path / "JSON"
     json_dir.mkdir()
     (json_dir / "maps.json").write_text(json.dumps([
-        {"image": "board/maps/altre.webp", "stress": 9, "heat": 9, "curve": 1, "caselle": 2},
+        {
+            "image": "board/maps/altre.webp",
+            "giri": 1,
+            "stress": 9,
+            "heat": 9,
+            "curve": 1,
+            "caselle": 2,
+        },
         {
             "image": "board/maps/DEUTSCHLAND.WEBP",
+            "giri": 2,
             "stress": 3,
             "heat": 5,
             "curve": 6,
@@ -181,6 +192,25 @@ def test_map_card_counts_reads_matching_map(monkeypatch, tmp_path):
 
     assert race_setup.map_card_counts("board\\maps\\deutschland.webp") == (3, 5)
     assert race_setup.map_stats("board/maps/deutschland.webp") == (3, 5, 6, 62)
+    assert race_setup.map_laps("board/maps/deutschland.webp") == 2
+
+
+def test_event_sponsor_cards_reads_matching_event(monkeypatch, tmp_path):
+    monkeypatch.setattr(race_setup, "MEDIA_DIR", tmp_path / "media")
+    json_dir = tmp_path / "JSON"
+    json_dir.mkdir()
+    (json_dir / "events.json").write_text(json.dumps([
+        {"image": "board/events/altro.webp", "sponsor": 1},
+        {"image": "board/events/EVENTO.WEBP", "sponsor": 2},
+    ]), encoding="utf-8")
+
+    assert race_setup.event_sponsor_cards("board\\events\\evento.webp") == 2
+    assert race_setup.event_sponsor_cards("board/events/inesistente.webp") == 0
+
+    (json_dir / "events.json").write_text(json.dumps([
+        {"image": "board/events/evento.webp", "sponsor": "3"},
+    ]), encoding="utf-8")
+    assert race_setup.event_sponsor_cards("board/events/evento.webp") == 0
 
 
 def test_map_card_counts_handles_missing_and_invalid_data(monkeypatch, tmp_path):
@@ -228,6 +258,7 @@ def test_detail_publishes_map_card_counts(monkeypatch, tmp_path, make_client, se
             "id": 2,
             "nome": "MAPPA-2",
             "image": "board/maps/mappa-2.webp",
+            "giri": 3,
             "stress": 4,
             "heat": 7,
             "curve": 9,
@@ -243,6 +274,46 @@ def test_detail_publishes_map_card_counts(monkeypatch, tmp_path, make_client, se
     assert detail["next_map_heat"] == 7
     assert detail["next_map_curve"] == 9
     assert detail["next_map_caselle"] == 80
+    assert detail["next_map_laps"] == 3
+
+
+def test_detail_applies_event_modifiers_to_map_counts(
+    monkeypatch, tmp_path, make_client, session_factory
+):
+    seed_board(monkeypatch, tmp_path, event_effects={1: "Modifica.\nH+1,St+2,lap-1"})
+    json_dir = tmp_path / "JSON"
+    (json_dir / "maps.json").write_text(json.dumps([
+        {
+            "id": 1,
+            "nome": "MAPPA-1",
+            "image": "board/maps/mappa-1.webp",
+            "giri": 1,
+            "stress": 1,
+            "heat": 1,
+            "curve": 1,
+            "caselle": 1,
+        },
+        {
+            "id": 2,
+            "nome": "MAPPA-2",
+            "image": "board/maps/mappa-2.webp",
+            "giri": 2,
+            "stress": 3,
+            "heat": 5,
+            "curve": 6,
+            "caselle": 30,
+        },
+    ]), encoding="utf-8")
+    championship_id = seed_championship(session_factory, "ConEffetti")
+    admin = make_admin(make_client, session_factory)
+
+    assert admin.post(f"/api/championships/{championship_id}/setup").status_code == 200
+    detail = admin.get(f"/api/championships/{championship_id}").json()
+    assert detail["next_map_stress"] == 5
+    assert detail["next_map_heat"] == 6
+    assert detail["next_map_curve"] == 6
+    assert detail["next_map_caselle"] == 30
+    assert detail["next_map_laps"] == 1
 
 
 def test_setup_requires_session_manager_and_championship(monkeypatch, tmp_path, make_client, session_factory):

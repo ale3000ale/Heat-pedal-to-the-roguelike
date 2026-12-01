@@ -13,6 +13,7 @@ from app.services.draft.draft_preparation import DraftPreparationError
 from app.services.draft.draft_transaction import draft_mutation
 from app.services.draft.draft_transitions import all_ready, set_ready
 from app.services.core.event_log import append_event
+from app.services.race.event_sponsors import deal_event_sponsor_cards
 from app.services.race.races import MAX_RACE_PILOTS
 
 
@@ -47,8 +48,9 @@ def ready_pilot(db: Session, preparation_id: int, user_id: int,
     Parametri: sessione, preparazione, ID autenticato, versione attesa, pilota e
     bool. Controlla il mazzo reale. Prima della gara ricontrolla tutti i presenti
     sotto lo stesso lock: esattamente 15 dopo la prima gara, massimo 15 alla
-    prima. Mai controllare gli assenti. Gara, READY ed eventi condividono commit
-    o rollback. Nessun retry e nessun completamento automatico del mazzo.
+    prima. Mai controllare gli assenti. Gara, carte sponsor dell'evento, READY
+    ed eventi condividono commit o rollback. Nessun retry e nessun
+    completamento automatico del mazzo.
     """
     race_id = None
     with draft_mutation(db, preparation_id, user_id, expected_version) as work:
@@ -63,7 +65,9 @@ def ready_pilot(db: Session, preparation_id: int, user_id: int,
                 current = _pilot(db, work, participant.pilot_id)
                 work.state = set_ready(work.state, participant.user_id, participant.pilot_id, True,
                     parse_cards(work.decks[current.game_deck_id].cards))
-            race_id = _stage_race(db, work.row.championship_id).id
+            race = _stage_race(db, work.row.championship_id)
+            deal_event_sponsor_cards(db, race, [p.pilot_id for p in present])
+            race_id = race.id
             work.remove_preparation = True
     return DraftCompletion(None if race_id is not None else preparation_id, race_id)
 

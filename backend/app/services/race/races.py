@@ -258,9 +258,10 @@ def suggested_sponsor_points(db: Session, race_id: int) -> dict[int, int]:
     # Punti sponsor proposti dai tasti S della gara: ogni carta assegnata vale 1 punto.
     # Il conteggio deriva da CardGift, quindi l'annullo entro 60 secondi elimina anche
     # il punto. Il bonus e la rimozione del revisore non creano né eliminano righe qui.
+    # Le carte iniziali dell'evento hanno counts_points False e non valgono punti.
     rows = db.execute(
         select(CardGift.pilot_id, func.count(CardGift.id))
-        .where(CardGift.race_id == race_id)
+        .where(CardGift.race_id == race_id, CardGift.counts_points.is_(True))
         .group_by(CardGift.pilot_id)
     )
     return {pilot_id: count for pilot_id, count in rows}

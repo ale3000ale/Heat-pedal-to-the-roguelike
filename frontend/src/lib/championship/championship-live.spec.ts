@@ -64,6 +64,7 @@ function snapshot(gifts: PilotGiftNotification[] = []): ChampionshipSnapshot {
 			next_map_heat: null,
 			next_map_curve: null,
 			next_map_caselle: null,
+			next_map_laps: null,
 			next_event_effect: null,
 			next_event_labels: [],
 			next_event_sponsor_points: 0,

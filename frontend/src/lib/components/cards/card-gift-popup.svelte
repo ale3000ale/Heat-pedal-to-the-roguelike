@@ -48,15 +48,15 @@
 	blur
 	narrow
 >
-	<ul class="flex flex-wrap justify-center gap-3">
+	<ul class="grid grid-cols-2 gap-2">
 		{#each gifts as gift (gift.id)}
-			<li class="w-48 overflow-hidden rounded-lg border bg-card">
+			<li class="w-full overflow-hidden rounded-lg border bg-card">
 				<img
 					src="/media/{gift.card_path}"
 					alt={gift.card_name}
 					class="aspect-[2/3] w-full object-cover"
 				/>
-				<p class="px-2 py-1.5 text-center text-sm font-medium">{gift.card_name}</p>
+				<p class="px-1.5 py-1 text-center text-xs font-medium">{gift.card_name}</p>
 			</li>
 		{/each}
 	</ul>

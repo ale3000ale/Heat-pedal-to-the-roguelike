@@ -62,6 +62,50 @@ dipendenza, modifica di `maps.json` o delle immagini, prova browser, CI od opera
 citazioni di riga delle sezioni storiche seguenti si riferiscono alla revisione
 `21e17e637b43528d7320e88f0af5623db7158ee9` e non sono state riscritte.
 
+## Effetti evento e carte sponsor iniziali (2 dicembre 2026)
+
+Aggiornamento successivo; le sezioni seguenti restano riferite allo stato precedente.
+
+- Valori della mappa: `race_map_stats` in
+  `backend/app/services/championship/race_setup.py` combina `map_stats` con
+  `event_effects`; `map_laps` legge `giri` da `maps.json`. I codici `H±N`, `St±N` e
+  `lap±N` modificano stress, heat e giri, senza scendere sotto zero; una mappa non
+  trovata lascia i valori a `None`. `hand±N` resta informativo. `next_map_laps` è nello
+  schema `backend/app/schemas/championship/championship.py` e nel tipo
+  `frontend/src/lib/types.ts`.
+- Frontend: icona `lap` a freccia oraria in
+  `frontend/src/lib/components/shared/racing-icon.svelte`, badge dei giri accanto a
+  curve e caselle e tooltip “mappa + evento” su Heat, Stress e giri in
+  `frontend/src/routes/championships/[id]/+page.svelte`.
+- Carte sponsor: `event_sponsor_cards` legge il campo `sponsor` di `events.json`
+  (intero non negativo, altrimenti 0). `backend/app/services/race/event_sponsors.py`
+  (`deal_event_sponsor_cards`) estrae senza rimpiazzo dalla pool sponsor, aggiunge le
+  copie all'inventario sponsor di ogni presente, crea righe `CardGift` con
+  `counts_points=False` e eventi `card.gifted`. `ready_pilot` in
+  `backend/app/services/draft/draft_completion.py` la chiama dopo `_stage_race` e
+  prima di rimuovere la preparazione, nella stessa transazione: una pool insufficiente
+  solleva `EventSponsorCardsError`, fa rollback di gara, READY, inventari e pool e
+  l'API risponde 409.
+- Punti e revisione: `suggested_sponsor_points` in
+  `backend/app/services/race/races.py` e l'inventario di revisione in
+  `backend/app/services/race/review_inventory.py` filtrano
+  `CardGift.counts_points=True`; le carte evento non valgono punti sponsor e non sono
+  contate come bonus del tasto S. Il popup esistente mostra le righe `CardGift` non
+  viste, quindi i destinatari vedono anche le carte evento.
+- Migrazione `f3b7d9e5a2c1`
+  (`backend/alembic/versions/f3b7d9e5a2c1_carte_evento_senza_punti.py`) aggiunge
+  `card_gift.counts_points` con default 1. Non è applicata al database reale in questa
+  fase.
+- Test: `backend/tests/test_championship_race_setup.py` per `giri`, `sponsor` e
+  modificatori; `backend/tests/test_draft_completion.py` per distribuzione ai
+  presenti, assenti esclusi, pool insufficiente con rollback e nessun punto;
+  `backend/tests/test_draft_api.py` per la risposta 409 con la draft ancora aperta;
+  `backend/tests/test_review_inventory.py` per l'esclusione del bonus. Verifiche
+  osservate il 2 dicembre 2026: 43 test backend mirati sulle aree toccate, 962 test
+  backend completi (4 warning, 14 subtest), `npm run check` senza errori, 729 test
+  frontend e build riuscita. Non sono stati eseguiti lint completo, prova browser o
+  migrazione sul database reale; nessuna operazione VCS.
+
 ## Pool di mappe ed eventi (24 novembre 2026)
 
 - Modello: `backend/app/db/models/championship.py` — `map_pool_ids` ed `event_pool_ids`,
@@ -224,14 +268,19 @@ come superati.
 Rivalutare la scheda quando cambia una delle fonti pertinenti, non a ogni commit:
 
 - `backend/app/services/championship/race_setup.py`, `backend/app/services/race/races.py`,
+  `backend/app/services/race/event_sponsors.py`,
+  `backend/app/services/race/review_inventory.py`,
+  `backend/app/services/draft/draft_completion.py`,
   `backend/app/services/championship/championships.py`,
   `backend/app/services/championship/board_pools.py`.
 - `backend/app/api/championship/championships.py`, `backend/app/api/championship/board_pools.py`,
   `backend/app/api/deps.py`, `backend/app/schemas/championship/championship.py`,
   `backend/app/schemas/core/events.py`.
 - `backend/app/db/models/championship.py`,
+  `backend/app/db/models/card_gift.py`,
   `backend/alembic/versions/b8f4e2a1c7d9_next_race_setup.py`,
-  `backend/alembic/versions/c1d5e9f3a7b2_pool_mappe_eventi.py`.
+  `backend/alembic/versions/c1d5e9f3a7b2_pool_mappe_eventi.py`,
+  `backend/alembic/versions/f3b7d9e5a2c1_carte_evento_senza_punti.py`.
 - `frontend/src/routes/championships/[id]/+page.svelte`,
   `frontend/src/lib/championship/next-race-setup.ts`,
   `frontend/src/lib/championship/board-pool-api.ts`,

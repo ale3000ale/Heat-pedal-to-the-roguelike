@@ -77,6 +77,7 @@
 	let heatLabel = $derived(mapCountLabel(championship?.next_map_heat));
 	let curveLabel = $derived(mapCountLabel(championship?.next_map_curve));
 	let caselleLabel = $derived(mapCountLabel(championship?.next_map_caselle));
+	let lapsLabel = $derived(mapCountLabel(championship?.next_map_laps));
 	let setupReady = $derived(
 		mapName !== null && mapUrl !== null && eventName !== null && eventUrl !== null
 	);
@@ -519,11 +520,22 @@
 								>
 									{caselleLabel}
 								</span>
+								<span
+									class="relative flex h-9 w-9 shrink-0 items-center justify-center text-sky-400"
+									title="Giri (mappa + evento)"
+								>
+									<RacingIcon name="lap" size="xl" />
+									<span
+										class="absolute inset-0 flex items-center justify-center font-racing text-[17px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+									>
+										{lapsLabel}
+									</span>
+								</span>
 							</div>
 							<div
 								class="flex shrink-0 items-center gap-1 sm:absolute sm:top-[58%] sm:right-12 sm:-translate-y-1/2 sm:flex-col"
 							>
-								<div class="relative h-12 w-8">
+								<div class="relative h-12 w-8" title="Carte Stress (mappa + evento)">
 									<img src={stressImageUrl} alt="Carta stress" class="h-12 w-8 object-contain" />
 									<span
 										class="absolute inset-0 flex items-center justify-center font-racing text-2xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]"
@@ -531,7 +543,7 @@
 										{stressLabel}
 									</span>
 								</div>
-								<div class="relative h-12 w-8">
+								<div class="relative h-12 w-8" title="Carte Heat (mappa + evento)">
 									<img src={heatImageUrl} alt="Carta heat" class="h-12 w-8 object-contain" />
 									<span
 										class="absolute inset-0 flex items-center justify-center font-racing text-2xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]"

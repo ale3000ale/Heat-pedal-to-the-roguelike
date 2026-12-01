@@ -79,6 +79,7 @@ export interface ChampionshipDetail extends Championship {
 	next_map_heat: number | null;
 	next_map_curve: number | null;
 	next_map_caselle: number | null;
+	next_map_laps: number | null;
 	// Effetto dell'evento estratto, decodificato in italiano dal backend.
 	next_event_effect: string | null;
 	next_event_labels: string[];

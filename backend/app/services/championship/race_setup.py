@@ -1,5 +1,6 @@
 """Estrazione di mappa ed evento per la prossima gara dalle pool del campionato."""
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 from sqlalchemy.exc import OperationalError
@@ -82,6 +83,17 @@ def _non_negative_int(value: object) -> int | None:
     return value
 
 
+@dataclass(frozen=True)
+class RaceMapStats:
+    """Valori della mappa già modificati dall'effetto dell'evento estratto."""
+
+    stress: int | None
+    heat: int | None
+    curve: int | None
+    caselle: int | None
+    laps: int | None
+
+
 def map_stats(
     map_path: str | None,
 ) -> tuple[int | None, int | None, int | None, int | None]:
@@ -97,10 +109,40 @@ def map_stats(
     )
 
 
+def map_laps(map_path: str | None) -> int | None:
+    """Giri della mappa estratta, letti da maps.json."""
+    item = _catalog_item(MAPS_FILENAME, map_path)
+    return _non_negative_int(item.get("giri")) if item is not None else None
+
+
+def _adjusted(value: int | None, delta: int) -> int | None:
+    """Applica un modificatore senza scendere sotto zero; None resta None."""
+    return None if value is None else max(0, value + delta)
+
+
+def race_map_stats(map_path: str | None, event_path: str | None) -> RaceMapStats:
+    """Valori di mappa ed evento combinati per la scheda della prossima gara."""
+    stress, heat, curve, caselle = map_stats(map_path)
+    effect = event_effects(event_path)
+    return RaceMapStats(
+        stress=_adjusted(stress, effect.stress or 0),
+        heat=_adjusted(heat, effect.heat or 0),
+        curve=curve,
+        caselle=caselle,
+        laps=_adjusted(map_laps(map_path), effect.laps or 0),
+    )
+
+
 def event_effects(event_path: str | None) -> EventEffects:
     """Effetto strutturato dell'evento estratto, letto da events.json."""
     item = _catalog_item(EVENTS_FILENAME, event_path)
     return parse_effect(item.get("effetto")) if item is not None else EventEffects()
+
+
+def event_sponsor_cards(event_path: str | None) -> int:
+    """Carte sponsor che l'evento assegna a ogni pilota presente, da events.json."""
+    item = _catalog_item(EVENTS_FILENAME, event_path)
+    return (_non_negative_int(item.get("sponsor")) or 0) if item is not None else 0
 
 
 def map_card_counts(map_path: str | None) -> tuple[int | None, int | None]:

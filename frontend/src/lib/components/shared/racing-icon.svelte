@@ -10,6 +10,7 @@
 			| 'trophy'
 			| 'helmet'
 			| 'speedometer'
+			| 'lap'
 			| 'pistons'
 			| 'wrenches'
 			| 'stopwatch'
@@ -268,6 +269,25 @@
 			text-anchor="middle"
 			font-weight="bold">RPM</text
 		>
+	</svg>
+{:else if name === 'lap'}
+	<!-- Freccia circolare in senso orario: giri della mappa -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<path
+			d="M55 32 A23 23 0 1 1 32 9"
+			stroke={color}
+			stroke-width="5"
+			stroke-linecap="round"
+			fill="none"
+		/>
+		<path d="M32 3 L46 9 L32 15 Z" fill={color} />
 	</svg>
 {:else if name === 'pistons'}
 	<!-- Crossed Engine Pistons -->
