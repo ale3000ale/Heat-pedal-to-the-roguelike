@@ -15,15 +15,27 @@ const FIELDS = {
 		{ key: 'stress', label: 'Stress', type: 'number' },
 		{ key: 'heat', label: 'Heat', type: 'number' },
 		{ key: 'sezioni', label: 'Dimensione sezioni', type: 'sections' }
+	],
+	meteo: [
+		{ key: 'image', label: 'Path immagine', type: 'path' },
+		{ key: 'nome', label: 'Nome', type: 'text' },
+		{ key: 'heat', label: 'Heat', type: 'number', signed: true },
+		{ key: 'stress', label: 'Stress', type: 'number', signed: true },
+		{ key: 'heatDeck', label: 'Heat nel mazzo', type: 'number' },
+		{ key: 'heatTrash', label: 'Heat negli scarti', type: 'number' },
+		{ key: 'effect', label: 'Effetto', type: 'textarea' }
 	]
 };
-const LABELS = { events: 'Eventi', maps: 'Mappe' };
+const LABELS = { events: 'Eventi', maps: 'Mappe', meteo: 'Meteo' };
 const DESCRIPTIONS = {
 	events: 'Schede degli eventi: nome, immagine, effetto, sponsor e fotografi.',
-	maps: 'Schede delle mappe: nome, immagine, giri, curve, caselle, stress, heat e sezioni.'
+	maps: 'Schede delle mappe: nome, immagine, giri, curve, caselle, stress, heat e sezioni.',
+	meteo: 'Schede del meteo: nome, immagine, heat, stress, heat nel mazzo, heat negli scarti ed effetto.'
 };
+const FORMAT_LABELS = { standard: 'Standard 560 × 870', weather: 'Weather 1000 × 746' };
 
 const destinationButton = document.getElementById('destination');
+const imageFormat = document.getElementById('image-format');
 const fileInput = document.getElementById('files');
 const dropZone = document.getElementById('drop');
 const status = document.getElementById('status');
@@ -153,6 +165,7 @@ function setBusy(value) {
 	clearButton.disabled = value;
 	fileInput.disabled = value;
 	destinationButton.disabled = value;
+	imageFormat.disabled = value;
 }
 
 function fileSize(bytes) {
@@ -187,7 +200,7 @@ async function loadDestination() {
 	}
 }
 
-function addItem(item) {
+function addItem(item, formatLabel) {
 	const row = document.createElement('li');
 	row.className = 'queue-item';
 	row.dataset.id = item.id;
@@ -214,7 +227,7 @@ function addItem(item) {
 
 	const meta = document.createElement('p');
 	meta.className = 'meta';
-	meta.textContent = `${item.width} × ${item.height} px · ${fileSize(item.bytes)} · originale: ${item.original}`;
+	meta.textContent = `${item.width} × ${item.height} px · ${fileSize(item.bytes)} · ${formatLabel} · originale: ${item.original}`;
 	info.append(label, meta);
 
 	const discard = document.createElement('button');
@@ -256,13 +269,15 @@ async function uploadFiles(fileList) {
 	hide(result);
 	setBusy(true);
 	setStatus(status, `Carico e converto ${files.length} ${files.length === 1 ? 'immagine' : 'immagini'}…`);
+	const format = imageFormat.value;
 	const body = new FormData();
+	body.append('format', format);
 	for (const file of files) body.append('files', file, file.name);
 	try {
 		const response = await fetch('/api/upload', { method: 'POST', body });
 		const data = await response.json().catch(() => ({}));
 		if (!response.ok) throw new Error(detailOf(response, data));
-		for (const item of data.items) addItem(item);
+		for (const item of data.items) addItem(item, FORMAT_LABELS[format] || format);
 		const errors = data.errors || [];
 		if (errors.length) {
 			const detail = errors.map((error) => `${error.filename}: ${error.message}`).join(' · ');
@@ -470,7 +485,7 @@ function invalidFields(item, index, items) {
 				found.add(field.key);
 			}
 		} else if (field.type === 'number') {
-			if (!Number.isInteger(value) || value < 0) found.add(field.key);
+			if (!Number.isInteger(value) || (!field.signed && value < 0)) found.add(field.key);
 		} else if (typeof value !== 'string' || !value.trim()) {
 			found.add(field.key);
 		}
@@ -643,14 +658,14 @@ function controlFor(field, value) {
 		control = document.createElement('input');
 		control.type = field.type === 'number' ? 'number' : 'text';
 		if (field.type === 'number') {
-			control.min = '0';
+			if (!field.signed) control.min = '0';
 			control.step = '1';
 		} else {
 			control.autocomplete = 'off';
 		}
 	}
 	control.dataset.key = field.key;
-	control.value = value ?? '';
+	control.value = value ?? (field.type === 'number' ? 0 : '');
 	return control;
 }
 
@@ -722,7 +737,8 @@ function validateForm(payload) {
 				return 'Compila tutte le sezioni con numeri interi non negativi.';
 			}
 		} else if (field.type === 'number') {
-			if (!Number.isInteger(value) || value < 0) return `${field.label} deve essere un numero intero non negativo.`;
+			if (!Number.isInteger(value)) return `${field.label} deve essere un numero intero.`;
+			if (!field.signed && value < 0) return `${field.label} deve essere un numero intero non negativo.`;
 		} else if (typeof value === 'string' && !value.trim()) {
 			return `${field.label} è obbligatorio.`;
 		}

@@ -1,0 +1,12 @@
+[
+  {
+    "id": 1,
+    "nome": "Clouds",
+    "image": "cards/generics/weather/clouds.webp",
+    "heat": 0,
+    "stress": -1,
+    "heatDeck": 0,
+    "heatTrash": 0,
+    "effect": "XC"
+  }
+]

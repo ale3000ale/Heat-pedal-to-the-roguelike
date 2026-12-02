@@ -28,6 +28,7 @@
 					<div class="dropdown-menu" id="json-menu" hidden>
 						<button type="button" data-view="maps">Mappe</button>
 						<button type="button" data-view="events">Eventi</button>
+						<button type="button" data-view="meteo">Meteo</button>
 					</div>
 				</div>
 			</nav>
@@ -59,6 +60,13 @@
 						>
 							Scegli una cartella da backend/media…
 						</button>
+					</div>
+					<div class="field">
+						<span>Formato immagine</span>
+						<select id="image-format">
+							<option value="standard">Standard — 560 × 870 px (verticale)</option>
+							<option value="weather">Weather — 1000 × 746 px (orizzontale)</option>
+						</select>
 					</div>
 					<p class="hint">
 						Puoi scegliere una cartella esistente o crearne una nuova dentro

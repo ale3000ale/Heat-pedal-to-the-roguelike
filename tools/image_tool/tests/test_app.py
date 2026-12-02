@@ -78,6 +78,7 @@ class AppTests(unittest.TestCase):
         self.assertIn("Media", page.text)
         self.assertIn("Mappe", page.text)
         self.assertIn("Eventi", page.text)
+        self.assertIn("Meteo", page.text)
         data = self.client.get("/api/destinations").json()
         self.assertIn("board/events", data["destinations"])
         self.assertIn("board/maps", data["destinations"])
@@ -248,11 +249,14 @@ class AppTests(unittest.TestCase):
             'type: \'sections\'',
             'key: \'stress\'',
             'key: \'heat\'',
+            'key: \'heatDeck\'',
+            'signed: true',
             'Dimensione sezioni',
             'className = \'field\'',
             'classList.add(\'invalid\')',
             'data-role="count"',
             "dataset.role = 'items'",
+            "value ?? (field.type === 'number' ? 0 : '')",
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, script)
@@ -292,6 +296,21 @@ class AppTests(unittest.TestCase):
         self.assertEqual(
             json.loads(self.state.read_text(encoding="utf-8")),
             {"maps": "board/maps", "events": "board/events"},
+        )
+
+    def test_last_folder_accepts_the_meteo_kind(self):
+        response = self.client.post(
+            "/api/media/last-folder", json={"kind": "meteo", "path": "board/maps"}
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(
+            self.client.get("/api/media/last-folder", params={"kind": "meteo"}).json()[
+                "path"
+            ],
+            "board/maps",
+        )
+        self.assertEqual(
+            json.loads(self.state.read_text(encoding="utf-8")), {"meteo": "board/maps"}
         )
 
     def test_destination_folder_is_remembered_separately(self):
@@ -376,6 +395,39 @@ class AppTests(unittest.TestCase):
         self.assertEqual(preview.headers["content-type"], "image/webp")
         self.assertEqual(preview.content[:4], b"RIFF")
         self.assertEqual(preview.content[8:12], b"WEBP")
+
+    def test_weather_format_upload_uses_the_landscape_box(self):
+        response = self.client.post(
+            "/api/upload",
+            files=[("files", ("meteo.jpg", image_bytes((2000, 1000)), "image/jpeg"))],
+            data={"format": "weather"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        item = response.json()["items"][0]
+        self.assertEqual((item["width"], item["height"]), (1000, 500))
+
+    def test_unknown_upload_format_is_rejected(self):
+        response = self.client.post(
+            "/api/upload",
+            files=[("files", ("meteo.jpg", image_bytes(), "image/jpeg"))],
+            data={"format": "panorama"},
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_image_format_selector_is_wired(self):
+        page = self.client.get("/")
+        self.assertIn('id="image-format"', page.text)
+        self.assertIn('value="weather"', page.text)
+        script = (
+            Path(__file__).resolve().parents[1] / "static" / "app.js"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "body.append('format', format)",
+            "FORMAT_LABELS",
+            "imageFormat.disabled = value",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, script)
 
     def test_save_uses_the_original_name_on_empty_answer(self):
         item = self.upload_one()
@@ -606,6 +658,25 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["items"][0]["id"], 1)
         self.assertEqual(response.json()["items"][0]["sponsor"], 2)
+
+    def test_meteo_endpoint_accepts_its_own_schema(self):
+        payload = {
+            "nome": "Pioggia",
+            "image": "board/events/EVENTO.webp",
+            "heat": -1,
+            "stress": -2,
+            "heatDeck": 1,
+            "heatTrash": 0,
+            "effect": "Scia solo in quarta marcia.",
+        }
+        response = self.client.post("/api/data/meteo", json=payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        item = response.json()["items"][0]
+        self.assertEqual(item["id"], 1)
+        self.assertEqual((item["heat"], item["stress"]), (-1, -2))
+        stored = json.loads((self.json_dir / "meteo.json").read_text(encoding="utf-8"))
+        self.assertEqual(stored[0]["heatDeck"], 1)
+        self.assertEqual(stored[0]["effect"], "Scia solo in quarta marcia.")
 
     def test_duplicate_name_or_image_is_rejected(self):
         self.assertEqual(

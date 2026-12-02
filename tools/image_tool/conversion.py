@@ -6,8 +6,14 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-# Stessa scatola massima delle carte: 5,6 x 8,7 cm a 100 pixel per centimetro.
-MAX_SIZE = (560, 870)
+# Scatole massime per formato. Standard: 5,6 x 8,7 cm a 100 pixel per centimetro.
+# Weather: carte meteo orizzontali da 1000 x 746 px (rapporto circa 1,34).
+FORMATS = {
+    "standard": (560, 870),
+    "weather": (1000, 746),
+}
+DEFAULT_FORMAT = "standard"
+MAX_SIZE = FORMATS[DEFAULT_FORMAT]
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 DEFAULT_NAME = "immagine"
 
@@ -43,22 +49,31 @@ def load_image(data: bytes) -> Image.Image:
     return image
 
 
-def fit_image(image: Image.Image) -> Image.Image:
+def format_box(name: str) -> tuple[int, int]:
+    """Scatola massima del formato indicato; errore leggibile se sconosciuto."""
+    value = (name or "").strip().lower()
+    try:
+        return FORMATS[value or DEFAULT_FORMAT]
+    except KeyError as exc:
+        raise ImageToolError(f"Formato immagine sconosciuto: {name}") from exc
+
+
+def fit_image(image: Image.Image, box: tuple[int, int] = MAX_SIZE) -> Image.Image:
     # Riduce dentro la scatola massima mantenendo il rapporto, senza tagliare e
     # senza ingrandire; applica anche l'orientamento memorizzato nei metadati.
     fitted = ImageOps.exif_transpose(image)
     if fitted.mode not in ("RGB", "RGBA"):
         fitted = fitted.convert("RGBA")
-    fitted.thumbnail(MAX_SIZE, Image.Resampling.LANCZOS)
+    fitted.thumbnail(box, Image.Resampling.LANCZOS)
     return fitted
 
 
-def save_webp(image: Image.Image, path: Path) -> tuple[int, int]:
+def save_webp(image: Image.Image, path: Path, box: tuple[int, int] = MAX_SIZE) -> tuple[int, int]:
     # Scrive il WebP in un file temporaneo e lo sostituisce solo dopo la verifica.
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     try:
-        fitted = fit_image(image)
+        fitted = fit_image(image, box)
         fitted.save(temporary, "WEBP", quality=90, method=6)
         with Image.open(temporary) as check:
             check.verify()
