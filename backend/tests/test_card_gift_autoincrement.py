@@ -61,12 +61,21 @@ def _seed(engine):
         race = Race(championship_id=championship_id, number=1)
         db.add_all([pilot, race])
         db.flush()
+        # Insert Core con le sole colonne presenti in questa revisione: le colonne
+        # aggiunte dai modelli successivi non devono entrare nell'INSERT.
         for gift_id, seen_at in [(7, None), (41, datetime(2026, 10, 20, 12, 30))]:
-            db.add(CardGift(
-                id=gift_id, race_id=race.id, pilot_id=pilot.id,
-                card_name="Test Sponsor", card_path="cards/test.webp",
-                created_at=datetime(2026, 10, 20, 12, 0), seen_at=seen_at,
-            ))
+            db.execute(text(
+                "INSERT INTO card_gift "
+                "(id, race_id, pilot_id, card_name, card_path, created_at, seen_at) "
+                "VALUES (:id, :race, :pilot, 'Test Sponsor', 'cards/test.webp', "
+                ":created, :seen)"
+            ), {
+                "id": gift_id,
+                "race": race.id,
+                "pilot": pilot.id,
+                "created": datetime(2026, 10, 20, 12, 0),
+                "seen": seen_at,
+            })
         db.commit()
         return race.id, pilot.id
 

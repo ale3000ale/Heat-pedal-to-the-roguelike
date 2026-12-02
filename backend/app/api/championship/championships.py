@@ -31,8 +31,9 @@ from app.services.championship.race_setup import (
     RaceSetupFilesError,
     RaceSetupNotReadyError,
     cancel_next_race,
-    map_stats,
+    event_effects,
     prepare_next_race,
+    race_map_stats,
 )
 from app.services.draft.draft_guards import DraftLockedError
 from app.services.pilots.pilots import PilotInActiveChampionshipError, PilotNotFoundError
@@ -57,16 +58,23 @@ def _read(db, championship) -> ChampionshipRead:
 
 def _detail(db, championship) -> ChampionshipDetail:
     pilots = [EntrantRead.model_validate(p) for p in list_entrants(db, championship.id)]
-    stress, heat, curve, caselle = map_stats(championship.next_map_path)
+    stats = race_map_stats(championship.next_map_path, championship.next_event_path)
+    effect = event_effects(championship.next_event_path)
     return ChampionshipDetail(
         **_read(db, championship).model_dump(),
         pilots=pilots,
         next_map_path=championship.next_map_path,
         next_event_path=championship.next_event_path,
-        next_map_stress=stress,
-        next_map_heat=heat,
-        next_map_curve=curve,
-        next_map_caselle=caselle,
+        next_map_stress=stats.stress,
+        next_map_heat=stats.heat,
+        next_map_curve=stats.curve,
+        next_map_caselle=stats.caselle,
+        next_map_laps=stats.laps,
+        next_event_effect=effect.raw or None,
+        next_event_labels=list(effect.labels),
+        next_event_sponsor_points=effect.sponsor_points,
+        next_event_position_limit=effect.position_limit,
+        next_event_position_points=effect.position_points,
     )
 
 

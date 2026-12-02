@@ -8,6 +8,7 @@ from app.api.draft.draft import router
 from app.db.models import Championship, Deck, Race, User
 from app.db.session import get_db
 from app.services.cards.cards import CardEntry, dump_cards, parse_cards
+from app.services.race import event_sponsors
 from tests.test_draft_preparation import seed
 
 
@@ -67,6 +68,36 @@ def test_owner_recovers_and_ready_creates_first_race(session_factory):
         assert response.json()["preparation"] is None
         assert response.json()["race_id"] is not None
         assert owner.get("/api/drafts").json() == []
+
+
+def test_insufficient_event_sponsor_pool_returns_409_and_keeps_draft(
+    session_factory, monkeypatch
+):
+    cid, judge, _, player, pid = seed(session_factory)
+    with session_factory() as db:
+        deck = Deck(cards=dump_cards([
+            CardEntry(name="Sponsor", path="cards/sponsor.webp", copies=1)]))
+        db.add(deck)
+        db.flush()
+        db.get(Championship, cid).sponsor_pool_deck_id = deck.id
+        db.commit()
+    monkeypatch.setattr(event_sponsors, "event_sponsor_cards", lambda path: 2)
+    with api_client(session_factory, judge) as creator:
+        opened = creator.post(f"/api/championships/{cid}/draft").json()
+        key = opened["id"]
+        confirmed = creator.post(
+            f"/api/drafts/{key}/attendance/confirm", json={"version": opened["version"]}
+        )
+        assert confirmed.status_code == 200
+    with api_client(session_factory, player) as owner:
+        current = owner.get("/api/drafts").json()[0]
+        response = owner.post(f"/api/drafts/{key}/ready", json={
+            "version": current["version"], "pilot_id": pid, "ready": True})
+        assert response.status_code == 409
+        assert "insufficiente" in response.json()["detail"]
+        assert owner.get("/api/drafts").json()[0]["id"] == key
+    with session_factory() as db:
+        assert db.scalar(select(func.count()).select_from(Race)) == 0
 
 
 def test_first_race_four_picks_and_ready_creates_race(session_factory):
