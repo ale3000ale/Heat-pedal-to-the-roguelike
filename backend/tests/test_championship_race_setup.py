@@ -25,6 +25,8 @@ def seed_board(
     events=(("evento-1.webp", 1),),
     event_effects=None,
     event_sponsors=None,
+    meteo=(("meteo-1.webp", 1),),
+    meteo_values=None,
 ):
     # Media e catalogo JSON del servizio vengono sostituiti solo nel test.
     media = tmp_path / "media"
@@ -50,6 +52,25 @@ def seed_board(
                 card["sponsor"] = event_sponsors[card_id]
             catalog.append(card)
         (json_dir / filename).write_text(json.dumps(catalog), encoding="utf-8")
+    weather_dir = media / "cards" / "generics" / "weather"
+    weather_dir.mkdir(parents=True, exist_ok=True)
+    weather_catalog = []
+    for name, card_id in meteo:
+        (weather_dir / name).write_bytes(b"webp")
+        card = {
+            "id": card_id,
+            "nome": name.rsplit(".", 1)[0].upper(),
+            "image": f"cards/generics/weather/{name}",
+            "heat": 0,
+            "stress": 0,
+            "heatDeck": 0,
+            "heatTrash": 0,
+            "effect": "",
+        }
+        if meteo_values and card_id in meteo_values:
+            card.update(meteo_values[card_id])
+        weather_catalog.append(card)
+    (json_dir / "meteo.json").write_text(json.dumps(weather_catalog), encoding="utf-8")
     monkeypatch.setattr(board_pools, "MEDIA_DIR", media)
     monkeypatch.setattr(race_setup, "MEDIA_DIR", media)
     monkeypatch.setattr(board_pools, "_choose", lambda values: values[-1])
@@ -69,6 +90,12 @@ def pool_ids(session_factory, championship_id):
         return board_pools._pool_ids(championship, "mappe"), board_pools._pool_ids(
             championship, "eventi"
         )
+
+
+def meteo_ids(session_factory, championship_id):
+    with session_factory() as db:
+        championship = db.get(Championship, championship_id)
+        return board_pools._pool_ids(championship, "meteo")
 
 
 def make_admin(make_client, session_factory):
@@ -600,3 +627,203 @@ def test_pool_card_actions_validate_permissions_and_state(
         db.get(Championship, championship_id).is_closed = True
         db.commit()
     assert admin.patch(f"{url}/2", json={"blocked": True}).status_code == 409
+
+
+def play_first_race(session_factory, championship_id):
+    with session_factory() as db:
+        user_id = db.scalar(select(User.id).where(User.username == "capo"))
+        decks = [Deck(cards="[]") for _ in range(3)]
+        db.add_all(decks)
+        db.flush()
+        pilot = Pilot(
+            name="Pilota",
+            name_key="pilota",
+            user_id=user_id,
+            inventory_deck_id=decks[0].id,
+            sponsor_inventory_deck_id=decks[1].id,
+            game_deck_id=decks[2].id,
+        )
+        db.add(pilot)
+        db.flush()
+        db.add(ChampionshipPilot(championship_id=championship_id, pilot_id=pilot.id))
+        race = Race(championship_id=championship_id, number=1)
+        db.add(race)
+        db.commit()
+        set_results(db, championship_id, race.id, [(pilot.id, 0)], reviewer_id=user_id)
+
+
+def test_setup_draws_meteo_and_applies_modifiers(
+    monkeypatch, tmp_path, make_client, session_factory
+):
+    seed_board(
+        monkeypatch,
+        tmp_path,
+        meteo=(("meteo-1.webp", 1),),
+        meteo_values={
+            1: {
+                "nome": "Pioggia",
+                "heat": 2,
+                "stress": -1,
+                "heatDeck": 3,
+                "heatTrash": 1,
+            }
+        },
+    )
+    json_dir = tmp_path / "JSON"
+    (json_dir / "maps.json").write_text(
+        json.dumps(
+            [
+                {
+                    "id": 1,
+                    "nome": "MAPPA-1",
+                    "image": "board/maps/mappa-1.webp",
+                    "giri": 1,
+                    "stress": 1,
+                    "heat": 1,
+                    "curve": 1,
+                    "caselle": 1,
+                },
+                {
+                    "id": 2,
+                    "nome": "MAPPA-2",
+                    "image": "board/maps/mappa-2.webp",
+                    "giri": 2,
+                    "stress": 5,
+                    "heat": 7,
+                    "curve": 6,
+                    "caselle": 40,
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    championship_id = seed_championship(session_factory, "ConMeteo")
+    admin = make_admin(make_client, session_factory)
+
+    response = admin.post(f"/api/championships/{championship_id}/setup")
+
+    assert response.status_code == 200
+    detail = admin.get(f"/api/championships/{championship_id}").json()
+    assert detail["next_meteo_path"] == "cards/generics/weather/meteo-1.webp"
+    assert detail["next_meteo_name"] == "Pioggia"
+    assert detail["next_meteo_heat"] == 2
+    assert detail["next_meteo_stress"] == -1
+    assert detail["next_meteo_heat_deck"] == 3
+    assert detail["next_meteo_heat_trash"] == 1
+    # Mappa 2: Heat 7 + 2 - 3 - 1 = 5, Stress 5 - 1 = 4.
+    assert detail["next_map_heat"] == 5
+    assert detail["next_map_stress"] == 4
+
+
+def test_setup_without_meteo_cards_succeeds_with_placeholder(
+    monkeypatch, tmp_path, make_client, session_factory
+):
+    seed_board(monkeypatch, tmp_path, meteo=())
+    championship_id = seed_championship(session_factory, "SenzaMeteo")
+    admin = make_admin(make_client, session_factory)
+
+    response = admin.post(f"/api/championships/{championship_id}/setup")
+
+    assert response.status_code == 200
+    detail = admin.get(f"/api/championships/{championship_id}").json()
+    assert detail["next_meteo_path"] is None
+    assert detail["next_meteo_name"] is None
+    assert detail["next_meteo_heat_deck"] == 0
+    assert detail["next_meteo_heat_trash"] == 0
+
+
+def test_meteo_stays_in_pool_without_single_use(
+    monkeypatch, tmp_path, make_client, session_factory
+):
+    seed_board(monkeypatch, tmp_path)
+    championship_id = seed_championship(session_factory, "MeteoRiusato")
+    admin = make_admin(make_client, session_factory)
+
+    assert admin.post(f"/api/championships/{championship_id}/setup").status_code == 200
+    assert meteo_ids(session_factory, championship_id) == [1]
+
+    play_first_race(session_factory, championship_id)
+
+    assert meteo_ids(session_factory, championship_id) == [1]
+    assert admin.get(f"/api/championships/{championship_id}").json()["next_meteo_path"] is None
+
+
+def test_meteo_single_use_consumes_drawn_card(
+    monkeypatch, tmp_path, make_client, session_factory
+):
+    seed_board(monkeypatch, tmp_path)
+    championship_id = seed_championship(session_factory, "MeteoMonouso")
+    admin = make_admin(make_client, session_factory)
+    url = f"/api/championships/{championship_id}/board-pools/meteo/single-use"
+
+    enabled = admin.put(url, json={"enabled": True})
+    assert enabled.status_code == 200
+    assert enabled.json()["single_use"] is True
+    assert meteo_ids(session_factory, championship_id) == [1]
+
+    assert admin.post(f"/api/championships/{championship_id}/setup").status_code == 200
+    play_first_race(session_factory, championship_id)
+
+    assert meteo_ids(session_factory, championship_id) == []
+    assert admin.get(f"/api/championships/{championship_id}").json()["next_meteo_path"] is None
+
+
+def test_disabling_single_use_restores_every_meteo_card(
+    monkeypatch, tmp_path, make_client, session_factory
+):
+    seed_board(monkeypatch, tmp_path, meteo=(("meteo-1.webp", 1), ("meteo-2.webp", 2)))
+    championship_id = seed_championship(session_factory, "MeteoRipristinato")
+    admin = make_admin(make_client, session_factory)
+    with session_factory() as db:
+        championship = db.get(Championship, championship_id)
+        championship.meteo_pool_ids = json.dumps([2])
+        championship.meteo_single_use = True
+        db.commit()
+
+    response = admin.put(
+        f"/api/championships/{championship_id}/board-pools/meteo/single-use",
+        json={"enabled": False},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["single_use"] is False
+    assert [card["in_pool"] for card in response.json()["cards"]] == [True, True]
+    assert meteo_ids(session_factory, championship_id) == [1, 2]
+
+
+def test_meteo_pool_rejects_block_and_allows_membership(
+    monkeypatch, tmp_path, make_client, session_factory
+):
+    seed_board(monkeypatch, tmp_path)
+    championship_id = seed_championship(session_factory, "MeteoSenzaBlocco")
+    admin = make_admin(make_client, session_factory)
+    url = f"/api/championships/{championship_id}/board-pools/meteo/cards"
+
+    assert admin.patch(f"{url}/1", json={"blocked": True}).status_code == 422
+
+    removed = admin.patch(f"{url}/1", json={"in_pool": False})
+    assert removed.status_code == 200
+    assert removed.json()["in_pool"] is False
+    assert meteo_ids(session_factory, championship_id) == []
+
+    restored = admin.patch(f"{url}/1", json={"in_pool": True})
+    assert restored.status_code == 200
+    assert restored.json()["in_pool"] is True
+    assert meteo_ids(session_factory, championship_id) == [1]
+
+
+def test_single_use_requires_admin_and_open_championship(
+    monkeypatch, tmp_path, make_client, session_factory
+):
+    seed_board(monkeypatch, tmp_path)
+    championship_id = seed_championship(session_factory, "MeteoPermessi")
+    player = make_player(make_client)
+    admin = make_admin(make_client, session_factory)
+    url = f"/api/championships/{championship_id}/board-pools/meteo/single-use"
+
+    assert make_client().put(url, json={"enabled": True}).status_code == 401
+    assert player.put(url, json={"enabled": True}).status_code == 403
+    with session_factory() as db:
+        db.get(Championship, championship_id).is_closed = True
+        db.commit()
+    assert admin.put(url, json={"enabled": True}).status_code == 409

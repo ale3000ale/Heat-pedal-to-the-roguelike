@@ -38,6 +38,7 @@
 	let poolOpen = $state(false);
 	let mapsPoolOpen = $state(false);
 	let eventsPoolOpen = $state(false);
+	let meteoPoolOpen = $state(false);
 	let pilotsOpen = $state(false);
 	let pilotsPending = $state(false);
 	let pilotsBusy = $state(false);
@@ -67,6 +68,10 @@
 	function openEventsPool() {
 		open = false;
 		eventsPoolOpen = true;
+	}
+	function openMeteoPool() {
+		open = false;
+		meteoPoolOpen = true;
 	}
 	function openPilots() {
 		if (!auth.isAdmin) return;
@@ -149,6 +154,7 @@
 					<div class="flex flex-wrap gap-2">
 						<Button size="sm" variant="outline" onclick={openMapsPool}>Pool mappe</Button>
 						<Button size="sm" variant="outline" onclick={openEventsPool}>Pool eventi</Button>
+						<Button size="sm" variant="outline" onclick={openMeteoPool}>Pool meteo</Button>
 					</div>
 				</div>
 			{/if}
@@ -221,6 +227,16 @@
 					kind="eventi"
 					onback={() => {
 						eventsPoolOpen = false;
+						open = true;
+					}}
+				/>{/if}
+		</Modal>
+		<Modal bind:open={meteoPoolOpen} title="Pool meteo" extraWide>
+			{#if meteoPoolOpen}<ChampionshipBoardPoolPanel
+					championshipId={championship.id}
+					kind="meteo"
+					onback={() => {
+						meteoPoolOpen = false;
 						open = true;
 					}}
 				/>{/if}

@@ -8,5 +8,55 @@
     "heatDeck": 0,
     "heatTrash": 0,
     "effect": "XC"
+  },
+  {
+    "id": 2,
+    "nome": "fog",
+    "image": "cards/generics/weather/fog.webp",
+    "heat": 1,
+    "stress": 0,
+    "heatDeck": 0,
+    "heatTrash": 0,
+    "effect": "XS"
+  },
+  {
+    "id": 3,
+    "nome": "Heavy Rain",
+    "image": "cards/generics/weather/heavyrain.webp",
+    "heat": 0,
+    "stress": 1,
+    "heatDeck": 0,
+    "heatTrash": 0,
+    "effect": "2S"
+  },
+  {
+    "id": 4,
+    "nome": "Light Rain",
+    "image": "cards/generics/weather/lightrain.webp",
+    "heat": 0,
+    "stress": 0,
+    "heatDeck": 3,
+    "heatTrash": 0,
+    "effect": "1C"
+  },
+  {
+    "id": 5,
+    "nome": "snow",
+    "image": "cards/generics/weather/snow.webp",
+    "heat": -1,
+    "stress": 0,
+    "heatDeck": 0,
+    "heatTrash": 0,
+    "effect": "1C"
+  },
+  {
+    "id": 6,
+    "nome": "sunny",
+    "image": "cards/generics/weather/sunny.webp",
+    "heat": 0,
+    "stress": 0,
+    "heatDeck": 0,
+    "heatTrash": 3,
+    "effect": "2S"
   }
 ]

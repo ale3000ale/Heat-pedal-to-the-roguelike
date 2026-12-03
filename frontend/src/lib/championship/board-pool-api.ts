@@ -1,7 +1,7 @@
 import { api } from '$lib/api';
 
-// Pool di mappe o eventi di un campionato (solo admin).
-export type BoardPoolKind = 'mappe' | 'eventi';
+// Pool di mappe, eventi o meteo di un campionato (solo admin).
+export type BoardPoolKind = 'mappe' | 'eventi' | 'meteo';
 
 export interface BoardPoolField {
 	label: string;
@@ -27,6 +27,8 @@ export interface BoardPoolCardPatch {
 export interface BoardPool {
 	kind: BoardPoolKind;
 	cards: BoardPoolCard[];
+	// Modalità monouso del meteo: le carte estratte escono dalla pool.
+	single_use: boolean;
 }
 
 // Il percorso del JSON è relativo a backend/media, servito da /media.
@@ -50,4 +52,12 @@ export function updateBoardPoolCard(
 		`/championships/${championshipId}/board-pools/${kind}/cards/${cardId}`,
 		{ method: 'PATCH', body: patch }
 	);
+}
+
+// Attiva o disattiva il monouso del meteo (solo admin), con conferma lato UI.
+export function updateMeteoSingleUse(championshipId: number, enabled: boolean): Promise<BoardPool> {
+	return api<BoardPool>(`/championships/${championshipId}/board-pools/meteo/single-use`, {
+		method: 'PUT',
+		body: { enabled }
+	});
 }

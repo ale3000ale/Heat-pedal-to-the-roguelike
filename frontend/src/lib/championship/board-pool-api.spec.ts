@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { boardPoolImageUrl, updateBoardPoolCard } from './board-pool-api';
+import { boardPoolImageUrl, updateBoardPoolCard, updateMeteoSingleUse } from './board-pool-api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -35,6 +35,28 @@ describe('pool di mappe ed eventi', () => {
 		expect(fetch).toHaveBeenCalledWith(
 			'/api/championships/7/board-pools/mappe/cards/3',
 			expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ blocked: true }) })
+		);
+	});
+
+	it('attiva il monouso del meteo con PUT', async () => {
+		const fetch = vi.fn().mockResolvedValue(
+			new Response(
+				JSON.stringify({
+					kind: 'meteo',
+					cards: [],
+					single_use: true
+				}),
+				{ status: 200, headers: { 'Content-Type': 'application/json' } }
+			)
+		);
+		vi.stubGlobal('fetch', fetch);
+
+		const pool = await updateMeteoSingleUse(7, true);
+
+		expect(pool.single_use).toBe(true);
+		expect(fetch).toHaveBeenCalledWith(
+			'/api/championships/7/board-pools/meteo/single-use',
+			expect.objectContaining({ method: 'PUT', body: JSON.stringify({ enabled: true }) })
 		);
 	});
 });

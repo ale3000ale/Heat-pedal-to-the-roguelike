@@ -166,6 +166,7 @@ def close_championship(db: Session, championship_id: int) -> Championship:
         championship.is_closed = True
         championship.next_map_path = None
         championship.next_event_path = None
+        championship.next_meteo_path = None
         _freeze_standings(db, championship)
         for pilot in list_entrants(db, championship.id):
             _reset_pilot(db, pilot)

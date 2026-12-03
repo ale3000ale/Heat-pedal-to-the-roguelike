@@ -1,9 +1,11 @@
-"""Pool per campionato di mappe ed eventi.
+"""Pool per campionato di mappe, eventi e meteo.
 
-Il catalogo completo è letto da ``JSON/maps.json`` e ``JSON/events.json``; sul
-campionato si salvano soltanto gli ID ancora disponibili e quelli bloccati.
-La colonna NULL indica una pool mai inizializzata, mentre ``[]`` indica una
-pool esaurita.
+Il catalogo completo è letto da ``JSON/maps.json``, ``JSON/events.json`` e
+``JSON/meteo.json``; sul campionato si salvano soltanto gli ID ancora
+disponibili e, per mappe ed eventi, quelli bloccati. La colonna NULL indica una
+pool mai inizializzata, mentre ``[]`` indica una pool esaurita. Il meteo non ha
+blocco e, salvo la modalità monouso, le sue carte restano in pool anche dopo
+l'estrazione.
 """
 import json
 import secrets
@@ -21,13 +23,22 @@ from app.services.core.sqlite_write_lock import SQLiteWriteLockError, acquire_sq
 
 MAPS_FILENAME = "maps.json"
 EVENTS_FILENAME = "events.json"
+METEO_FILENAME = "meteo.json"
 JSON_DIR_NAMES = ("json", "JSON")
 
-POOL_KINDS = ("mappe", "eventi")
-POOL_COLUMNS = {"mappe": "map_pool_ids", "eventi": "event_pool_ids"}
+POOL_KINDS = ("mappe", "eventi", "meteo")
+POOL_COLUMNS = {
+    "mappe": "map_pool_ids",
+    "eventi": "event_pool_ids",
+    "meteo": "meteo_pool_ids",
+}
 BLOCK_COLUMNS = {"mappe": "map_blocked_ids", "eventi": "event_blocked_ids"}
-CATALOG_FILES = {"mappe": MAPS_FILENAME, "eventi": EVENTS_FILENAME}
-POOL_LABELS = {"mappe": "mappa", "eventi": "evento"}
+CATALOG_FILES = {
+    "mappe": MAPS_FILENAME,
+    "eventi": EVENTS_FILENAME,
+    "meteo": METEO_FILENAME,
+}
+POOL_LABELS = {"mappe": "mappa", "eventi": "evento", "meteo": "carta meteo"}
 
 # Sostituibile nei test, come la scelta delle carte modifiche.
 _choose = secrets.choice
@@ -51,6 +62,10 @@ class BoardPoolCardNotFoundError(Exception):
 
 class BoardPoolCardNotInPoolError(Exception):
     """La carta non è più nella pool, quindi non si può bloccare."""
+
+
+class BoardPoolBlockUnsupportedError(Exception):
+    """Il tipo di pool non prevede il blocco delle carte."""
 
 
 class BoardPoolChampionshipNotFoundError(Exception):
@@ -88,8 +103,9 @@ def _column(kind: str, columns: dict[str, str] = POOL_COLUMNS) -> str:
         raise BoardPoolKindError(kind) from exc
 
 
-def _block_column(kind: str) -> str:
-    return _column(kind, BLOCK_COLUMNS)
+def _block_column(kind: str) -> str | None:
+    """Colonna dei blocchi, oppure None per i tipi che non prevedono il blocco."""
+    return BLOCK_COLUMNS.get(kind)
 
 
 def _json_path(filename: str) -> Path:
@@ -158,7 +174,10 @@ def _pool_ids(championship: Championship, kind: str) -> list[int] | None:
 
 def _blocked_ids(championship: Championship, kind: str) -> list[int]:
     """ID delle carte bloccate; una colonna assente o guasta equivale a nessun blocco."""
-    return _parse_ids(getattr(championship, _block_column(kind))) or []
+    column = _block_column(kind)
+    if column is None:
+        return []
+    return _parse_ids(getattr(championship, column)) or []
 
 
 def _write_column(championship: Championship, kind: str, ids: list[int], column: str) -> None:
@@ -170,13 +189,16 @@ def _write_ids(championship: Championship, kind: str, ids: list[int]) -> None:
 
 
 def _write_blocked_ids(championship: Championship, kind: str, ids: list[int]) -> None:
-    _write_column(championship, kind, ids, _block_column(kind))
+    column = _block_column(kind)
+    if column is not None:
+        _write_column(championship, kind, ids, column)
 
 
 def initialize_pools(championship: Championship) -> None:
     """Inizializza pool e blocchi mai creati con i dati del catalogo corrente."""
     for kind in POOL_KINDS:
-        if _parse_ids(getattr(championship, _block_column(kind))) is None:
+        column = _block_column(kind)
+        if column is not None and _parse_ids(getattr(championship, column)) is None:
             _write_blocked_ids(championship, kind, [])
         if _pool_ids(championship, kind) is not None:
             continue
@@ -234,19 +256,29 @@ def draw_card(championship: Championship, kind: str) -> dict:
     return _choose(available)
 
 
+def _consume_drawn(championship: Championship, kind: str, attribute: str) -> None:
+    """Toglie dalla pool la carta del setup indicata, se ancora presente."""
+    image = getattr(championship, attribute)
+    if not image:
+        return
+    card = _find_by_image(kind, image)
+    if card is None:
+        return
+    ids = _pool_ids(championship, kind)
+    if ids is None or card["id"] not in ids:
+        return
+    _write_ids(championship, kind, [card_id for card_id in ids if card_id != card["id"]])
+
+
 def consume_setup(championship: Championship) -> None:
-    """Toglie dalla pool la mappa e l'evento del setup appena disputato."""
+    """Toglie dalla pool le carte del setup appena disputato.
+
+    Mappe ed eventi escono sempre; il meteo solo con la modalità monouso attiva.
+    """
     for kind, attribute in (("mappe", "next_map_path"), ("eventi", "next_event_path")):
-        image = getattr(championship, attribute)
-        if not image:
-            continue
-        card = _find_by_image(kind, image)
-        if card is None:
-            continue
-        ids = _pool_ids(championship, kind)
-        if ids is None or card["id"] not in ids:
-            continue
-        _write_ids(championship, kind, [card_id for card_id in ids if card_id != card["id"]])
+        _consume_drawn(championship, kind, attribute)
+    if championship.meteo_single_use:
+        _consume_drawn(championship, "meteo", "next_meteo_path")
 
 
 def _catalog_card(kind: str, card_id: int) -> dict:
@@ -279,6 +311,10 @@ def set_membership(championship: Championship, kind: str, card_id: int, in_pool:
 
 def set_blocked(championship: Championship, kind: str, card_id: int, is_blocked: bool) -> None:
     """Blocca o sblocca una carta presente nella pool."""
+    if _block_column(kind) is None:
+        raise BoardPoolBlockUnsupportedError(
+            f"Il blocco non è disponibile per la pool {POOL_LABELS[kind]}"
+        )
     _catalog_card(kind, card_id)
     if card_id not in (_pool_ids(championship, kind) or []):
         raise BoardPoolCardNotInPoolError(f"Carta {card_id} non presente nella pool")
@@ -338,6 +374,49 @@ def update_card(
         raise
 
 
+def single_use(championship: Championship) -> bool:
+    """Modalità monouso del meteo: le carte estratte escono dalla pool."""
+    return bool(championship.meteo_single_use)
+
+
+def set_single_use(db: Session, championship_id: int, enabled: bool) -> Championship:
+    """Attiva o disattiva il monouso del meteo in una transazione protetta.
+
+    Disattivandolo tutte le carte del catalogo tornano nella pool; attivandolo
+    la pool resta com'è e le prossime estrazioni escono alla prima gara.
+    """
+    try:
+        acquire_sqlite_write_lock(db)
+        championship = db.get(Championship, championship_id)
+        if championship is None:
+            raise BoardPoolChampionshipNotFoundError
+        if championship.is_closed:
+            raise BoardPoolClosedError
+        initialize_pools(championship)
+        championship.meteo_single_use = bool(enabled)
+        if not enabled:
+            _write_ids(championship, "meteo", [item["id"] for item in _catalog("meteo")])
+        append_event(
+            db,
+            EventCreate(type="championship.setup_changed", championship_id=championship_id),
+        )
+        db.commit()
+        db.refresh(championship)
+        return championship
+    except SQLiteWriteLockError as exc:
+        db.rollback()
+        raise BoardPoolConflictError from exc
+    except OperationalError as exc:
+        db.rollback()
+        code = getattr(exc.orig, "sqlite_errorcode", 0) or 0
+        if (code & 255) in (5, 6):
+            raise BoardPoolConflictError from exc
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
 def _value_text(value: object) -> str | None:
     if isinstance(value, bool):
         return None
@@ -353,18 +432,29 @@ def _value_text(value: object) -> str | None:
 
 
 def _fields(kind: str, item: dict) -> tuple[BoardPoolField, ...]:
-    labels = (
-        ("giri", "Giri"),
-        ("curve", "Curve"),
-        ("caselle", "Caselle"),
-        ("stress", "Stress"),
-        ("heat", "Heat"),
-        ("sezioni", "Sezioni"),
-    ) if kind == "mappe" else (
-        ("effetto", "Effetto"),
-        ("sponsor", "Sponsor"),
-        ("fotografi", "Fotografi"),
-    )
+    if kind == "mappe":
+        labels = (
+            ("giri", "Giri"),
+            ("curve", "Curve"),
+            ("caselle", "Caselle"),
+            ("stress", "Stress"),
+            ("heat", "Heat"),
+            ("sezioni", "Sezioni"),
+        )
+    elif kind == "meteo":
+        labels = (
+            ("heat", "Heat"),
+            ("stress", "Stress"),
+            ("heatDeck", "Heat nel mazzo"),
+            ("heatTrash", "Heat nel cestino"),
+            ("effect", "Effetto"),
+        )
+    else:
+        labels = (
+            ("effetto", "Effetto"),
+            ("sponsor", "Sponsor"),
+            ("fotografi", "Fotografi"),
+        )
     fields: list[BoardPoolField] = []
     for key, label in labels:
         value = _value_text(item.get(key))

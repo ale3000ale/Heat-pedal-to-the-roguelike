@@ -1,4 +1,4 @@
-"""Estrazione di mappa ed evento per la prossima gara dalle pool del campionato."""
+"""Estrazione di mappa, evento e meteo per la prossima gara dalle pool del campionato."""
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +23,7 @@ from app.services.race.races import RaceInProgressError, has_race_in_progress
 
 MAPS_FILENAME = "maps.json"
 EVENTS_FILENAME = "events.json"
+METEO_FILENAME = "meteo.json"
 JSON_DIR_NAMES = ("json", "JSON")
 
 
@@ -83,6 +84,24 @@ def _non_negative_int(value: object) -> int | None:
     return value
 
 
+def _signed_int(value: object) -> int | None:
+    """Intero con segno da un campo JSON; None se assente o non valido."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+@dataclass(frozen=True)
+class MeteoStats:
+    """Valori della carta meteo estratta, letti da meteo.json."""
+
+    nome: str | None
+    heat: int | None
+    stress: int | None
+    heat_deck: int
+    heat_trash: int
+
+
 @dataclass(frozen=True)
 class RaceMapStats:
     """Valori della mappa già modificati dall'effetto dell'evento estratto."""
@@ -120,13 +139,35 @@ def _adjusted(value: int | None, delta: int) -> int | None:
     return None if value is None else max(0, value + delta)
 
 
-def race_map_stats(map_path: str | None, event_path: str | None) -> RaceMapStats:
-    """Valori di mappa ed evento combinati per la scheda della prossima gara."""
+def meteo_stats(meteo_path: str | None) -> MeteoStats:
+    """Carta meteo estratta: nome, modificatori e carte Heat spostate."""
+    item = _catalog_item(METEO_FILENAME, meteo_path)
+    if item is None:
+        return MeteoStats(nome=None, heat=None, stress=None, heat_deck=0, heat_trash=0)
+    nome = item.get("nome")
+    return MeteoStats(
+        nome=nome if isinstance(nome, str) and nome.strip() else None,
+        heat=_signed_int(item.get("heat")),
+        stress=_signed_int(item.get("stress")),
+        heat_deck=_non_negative_int(item.get("heatDeck")) or 0,
+        heat_trash=_non_negative_int(item.get("heatTrash")) or 0,
+    )
+
+
+def race_map_stats(
+    map_path: str | None, event_path: str | None, meteo_path: str | None = None
+) -> RaceMapStats:
+    """Valori di mappa, evento e meteo combinati per la scheda della prossima gara."""
     stress, heat, curve, caselle = map_stats(map_path)
     effect = event_effects(event_path)
+    meteo = meteo_stats(meteo_path)
+    # Il meteo modifica Heat e Stress; le carte Heat spostate nel mazzo o nel
+    # cestino escono dal totale mostrato accanto alla mappa.
+    heat = _adjusted(heat, (effect.heat or 0) + (meteo.heat or 0))
+    heat = _adjusted(heat, -(meteo.heat_deck + meteo.heat_trash))
     return RaceMapStats(
-        stress=_adjusted(stress, effect.stress or 0),
-        heat=_adjusted(heat, effect.heat or 0),
+        stress=_adjusted(stress, (effect.stress or 0) + (meteo.stress or 0)),
+        heat=heat,
         curve=curve,
         caselle=caselle,
         laps=_adjusted(map_laps(map_path), effect.laps or 0),
@@ -159,13 +200,26 @@ def _draw(championship: Championship, kind: str) -> str:
         raise RaceSetupFilesError(str(exc)) from exc
 
 
+def _draw_meteo(championship: Championship) -> str | None:
+    """Carta meteo della prossima gara; None se non ce ne sono disponibili.
+
+    Il meteo non è obbligatorio: con la pool esaurita il setup resta valido e
+    l'interfaccia mostra un segnaposto al posto della carta.
+    """
+    try:
+        return draw_card(championship, "meteo")["image"]
+    except (BoardPoolEmptyError, BoardPoolFilesError):
+        return None
+
+
 def prepare_next_race(db: Session, championship_id: int) -> Championship:
-    """Prepara mappa ed evento della prossima gara in una transazione protetta.
+    """Prepara mappa, evento e meteo della prossima gara in una transazione protetta.
 
     Parametri: sessione e campionato. Ritorna il campionato aggiornato. Rifiuta
     campionato chiuso, gara non conclusa, draft attiva o setup già presente.
     L'estrazione non consuma le pool: il consumo avviene alla prima registrazione
-    dei risultati. Il segnale SSE, i percorsi e il commit condividono la stessa
+    dei risultati. Il meteo è facoltativo: se la pool è esaurita il setup riesce
+    comunque. Il segnale SSE, i percorsi e il commit condividono la stessa
     transazione; errori di dominio, lock o SQL causano rollback senza retry.
     """
     try:
@@ -181,8 +235,10 @@ def prepare_next_race(db: Session, championship_id: int) -> Championship:
         # Lettura di catalogo e immagini dentro il lock, prima di qualunque scrittura.
         map_path = _draw(championship, "mappe")
         event_path = _draw(championship, "eventi")
+        meteo_path = _draw_meteo(championship)
         championship.next_map_path = map_path
         championship.next_event_path = event_path
+        championship.next_meteo_path = meteo_path
         append_event(db, EventCreate(
             type="championship.setup_changed", championship_id=championship_id
         ))
@@ -204,7 +260,7 @@ def prepare_next_race(db: Session, championship_id: int) -> Championship:
 
 
 def cancel_next_race(db: Session, championship_id: int) -> Championship:
-    """Svuota mappa ed evento della prossima gara senza restituirli alla pool.
+    """Svuota mappa, evento e meteo della prossima gara senza restituirli alla pool.
 
     Il consumo della pool avviene solo alla prima registrazione dei risultati,
     quindi annullare il setup non riporta indietro nulla. Rifiuta campionato
@@ -217,10 +273,15 @@ def cancel_next_race(db: Session, championship_id: int) -> Championship:
             raise ChampionshipClosedError
         if has_race_in_progress(db, championship_id):
             raise RaceInProgressError
-        if not championship.next_map_path and not championship.next_event_path:
+        if not (
+            championship.next_map_path
+            or championship.next_event_path
+            or championship.next_meteo_path
+        ):
             raise RaceSetupNotReadyError("Nessun setup da annullare")
         championship.next_map_path = None
         championship.next_event_path = None
+        championship.next_meteo_path = None
         append_event(db, EventCreate(
             type="championship.setup_changed", championship_id=championship_id
         ))

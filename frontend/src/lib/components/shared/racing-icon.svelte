@@ -22,8 +22,10 @@
 			| 'gear'
 			| 'qr'
 			| 'trash'
+			| 'trash_import'
 			| 'deck_export'
 			| 'deck_import'
+			| 'weather_none'
 			| 'lock_open'
 			| 'lock_closed';
 		size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | number;
@@ -831,6 +833,35 @@
 	</svg>
 {/if}
 
+{#if name === 'trash_import'}
+	<!-- Bidone con freccia entrante: carta Heat spostata nel cestino -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<path
+			d="M7 34 H25 M18 27 L25 34 L18 41"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+		<path d="M38 22 H60" stroke={color} stroke-width="4" stroke-linecap="round" />
+		<path d="M46 22 V16 H54 V22" stroke={color} stroke-width="4" stroke-linejoin="round" />
+		<path
+			d="M41 22 L43 52 H57 L59 22"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+	</svg>
+{/if}
+
 {#if name === 'deck_export'}
 	<!-- Mazzo con freccia in uscita: carta fuori dalla pool -->
 	<svg
@@ -874,6 +905,27 @@
 			stroke-linecap="round"
 			stroke-linejoin="round"
 		/>
+	</svg>
+{/if}
+
+{#if name === 'weather_none'}
+	<!-- Sole sbarrato: nessuna carta meteo disponibile -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<circle cx="32" cy="32" r="11" stroke={color} stroke-width="4" />
+		<path
+			d="M32 8 V16 M32 48 V56 M8 32 H16 M48 32 H56 M15 15 L21 21 M43 43 L49 49 M49 15 L43 21 M21 43 L15 49"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+		/>
+		<path d="M12 52 L52 12" stroke={color} stroke-width="5" stroke-linecap="round" />
 	</svg>
 {/if}
 

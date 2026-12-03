@@ -32,6 +32,7 @@ from app.services.championship.race_setup import (
     RaceSetupNotReadyError,
     cancel_next_race,
     event_effects,
+    meteo_stats,
     prepare_next_race,
     race_map_stats,
 )
@@ -58,18 +59,29 @@ def _read(db, championship) -> ChampionshipRead:
 
 def _detail(db, championship) -> ChampionshipDetail:
     pilots = [EntrantRead.model_validate(p) for p in list_entrants(db, championship.id)]
-    stats = race_map_stats(championship.next_map_path, championship.next_event_path)
+    stats = race_map_stats(
+        championship.next_map_path,
+        championship.next_event_path,
+        championship.next_meteo_path,
+    )
     effect = event_effects(championship.next_event_path)
+    meteo = meteo_stats(championship.next_meteo_path)
     return ChampionshipDetail(
         **_read(db, championship).model_dump(),
         pilots=pilots,
         next_map_path=championship.next_map_path,
         next_event_path=championship.next_event_path,
+        next_meteo_path=championship.next_meteo_path,
         next_map_stress=stats.stress,
         next_map_heat=stats.heat,
         next_map_curve=stats.curve,
         next_map_caselle=stats.caselle,
         next_map_laps=stats.laps,
+        next_meteo_name=meteo.nome,
+        next_meteo_heat=meteo.heat,
+        next_meteo_stress=meteo.stress,
+        next_meteo_heat_deck=meteo.heat_deck,
+        next_meteo_heat_trash=meteo.heat_trash,
         next_event_effect=effect.raw or None,
         next_event_labels=list(effect.labels),
         next_event_sponsor_points=effect.sponsor_points,
