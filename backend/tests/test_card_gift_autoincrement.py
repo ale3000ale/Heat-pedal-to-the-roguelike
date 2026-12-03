@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import Session
 
 import app.config
-from app.db.models import CardGift, Championship, Deck, Pilot, Race, User
+from app.db.models import CardGift, Deck, Pilot, Race, User
 from tests.test_card_gifts import gift, scenario
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -44,24 +44,42 @@ def _sql(engine):
 def _seed(engine):
     with Session(engine) as db:
         user = User(username="migration", password="unused-test-hash", role="player")
-        championship = Championship(name="Migration", name_key="migration")
         decks = [Deck(cards="[]") for _ in range(3)]
-        db.add_all([user, championship, *decks])
+        db.add_all([user, *decks])
         db.flush()
+        # Questa revisione non ha ancora le colonne del setup: inserimento SQL
+        # con le sole colonne presenti, senza usare il modello corrente (che ha
+        # default Python come meteo_single_use, assente in questa revisione).
+        result = db.execute(
+            text(
+                "INSERT INTO championship (name, name_key, is_closed) "
+                "VALUES ('Migration', 'migration', 0)"
+            )
+        )
+        championship_id = result.lastrowid
         pilot = Pilot(
             name="Migration Pilot", name_key="migration pilot", user_id=user.id,
             inventory_deck_id=decks[0].id, sponsor_inventory_deck_id=decks[1].id,
             game_deck_id=decks[2].id,
         )
-        race = Race(championship_id=championship.id, number=1)
+        race = Race(championship_id=championship_id, number=1)
         db.add_all([pilot, race])
         db.flush()
+        # Insert Core con le sole colonne presenti in questa revisione: le colonne
+        # aggiunte dai modelli successivi non devono entrare nell'INSERT.
         for gift_id, seen_at in [(7, None), (41, datetime(2026, 10, 20, 12, 30))]:
-            db.add(CardGift(
-                id=gift_id, race_id=race.id, pilot_id=pilot.id,
-                card_name="Test Sponsor", card_path="cards/test.webp",
-                created_at=datetime(2026, 10, 20, 12, 0), seen_at=seen_at,
-            ))
+            db.execute(text(
+                "INSERT INTO card_gift "
+                "(id, race_id, pilot_id, card_name, card_path, created_at, seen_at) "
+                "VALUES (:id, :race, :pilot, 'Test Sponsor', 'cards/test.webp', "
+                ":created, :seen)"
+            ), {
+                "id": gift_id,
+                "race": race.id,
+                "pilot": pilot.id,
+                "created": datetime(2026, 10, 20, 12, 0),
+                "seen": seen_at,
+            })
         db.commit()
         return race.id, pilot.id
 

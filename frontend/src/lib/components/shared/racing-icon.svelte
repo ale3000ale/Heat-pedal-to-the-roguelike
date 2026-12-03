@@ -10,6 +10,7 @@
 			| 'trophy'
 			| 'helmet'
 			| 'speedometer'
+			| 'lap'
 			| 'pistons'
 			| 'wrenches'
 			| 'stopwatch'
@@ -18,7 +19,15 @@
 			| 'laurel'
 			| 'flame'
 			| 'car'
-			| 'gear';
+			| 'gear'
+			| 'qr'
+			| 'trash'
+			| 'trash_import'
+			| 'deck_export'
+			| 'deck_import'
+			| 'weather_none'
+			| 'lock_open'
+			| 'lock_closed';
 		size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | number;
 		class?: string;
 		color?: string;
@@ -262,6 +271,25 @@
 			text-anchor="middle"
 			font-weight="bold">RPM</text
 		>
+	</svg>
+{:else if name === 'lap'}
+	<!-- Freccia circolare in senso orario: giri della mappa -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<path
+			d="M55 32 A23 23 0 1 1 32 9"
+			stroke={color}
+			stroke-width="5"
+			stroke-linecap="round"
+			fill="none"
+		/>
+		<path d="M32 3 L46 9 L32 15 Z" fill={color} />
 	</svg>
 {:else if name === 'pistons'}
 	<!-- Crossed Engine Pistons -->
@@ -750,5 +778,195 @@
 		>
 		<!-- Shift knob in 3rd gear -->
 		<circle cx="40" cy="22" r="5" fill="#e63926" stroke="#ffffff" stroke-width="1.5" />
+	</svg>
+{/if}
+
+{#if name === 'qr'}
+	<!-- QR code -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<rect x="6" y="6" width="16" height="16" rx="2" stroke={color} stroke-width="4" />
+		<rect x="42" y="6" width="16" height="16" rx="2" stroke={color} stroke-width="4" />
+		<rect x="6" y="42" width="16" height="16" rx="2" stroke={color} stroke-width="4" />
+		<rect x="11" y="11" width="6" height="6" fill={color} />
+		<rect x="47" y="11" width="6" height="6" fill={color} />
+		<rect x="11" y="47" width="6" height="6" fill={color} />
+		<rect x="30" y="8" width="6" height="6" fill={color} />
+		<rect x="30" y="20" width="6" height="6" fill={color} />
+		<rect x="8" y="30" width="6" height="6" fill={color} />
+		<rect x="20" y="30" width="6" height="6" fill={color} />
+		<rect x="30" y="30" width="10" height="10" fill={color} />
+		<rect x="46" y="30" width="10" height="6" fill={color} />
+		<rect x="30" y="46" width="6" height="10" fill={color} />
+		<rect x="42" y="42" width="6" height="6" fill={color} />
+		<rect x="52" y="42" width="6" height="6" fill={color} />
+		<rect x="42" y="52" width="6" height="6" fill={color} />
+	</svg>
+{/if}
+
+{#if name === 'trash'}
+	<!-- Bidone per annullare il setup -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<path d="M12 18 H52" stroke={color} stroke-width="4" stroke-linecap="round" />
+		<path d="M25 18 V12 H39 V18" stroke={color} stroke-width="4" stroke-linejoin="round" />
+		<path
+			d="M18 18 L21 52 H43 L46 18"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+		<path d="M28 27 V43 M36 27 V43" stroke={color} stroke-width="3" stroke-linecap="round" />
+	</svg>
+{/if}
+
+{#if name === 'trash_import'}
+	<!-- Bidone con freccia entrante: carta Heat spostata nel cestino -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<path
+			d="M7 34 H25 M18 27 L25 34 L18 41"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+		<path d="M38 22 H60" stroke={color} stroke-width="4" stroke-linecap="round" />
+		<path d="M46 22 V16 H54 V22" stroke={color} stroke-width="4" stroke-linejoin="round" />
+		<path
+			d="M41 22 L43 52 H57 L59 22"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+	</svg>
+{/if}
+
+{#if name === 'deck_export'}
+	<!-- Mazzo con freccia in uscita: carta fuori dalla pool -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<rect x="5" y="16" width="22" height="34" rx="3" stroke={color} stroke-width="3" />
+		<rect x="10" y="11" width="22" height="34" rx="3" stroke={color} stroke-width="3" />
+		<rect x="15" y="6" width="22" height="34" rx="3" stroke={color} stroke-width="3" />
+		<path
+			d="M31 32 H57 M49 24 L57 32 L49 40"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+	</svg>
+{/if}
+
+{#if name === 'deck_import'}
+	<!-- Mazzo con freccia entrante: carta che torna nella pool -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<rect x="30" y="16" width="22" height="34" rx="3" stroke={color} stroke-width="3" />
+		<rect x="35" y="11" width="22" height="34" rx="3" stroke={color} stroke-width="3" />
+		<rect x="40" y="6" width="22" height="34" rx="3" stroke={color} stroke-width="3" />
+		<path
+			d="M5 32 H28 M20 24 L28 32 L20 40"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+	</svg>
+{/if}
+
+{#if name === 'weather_none'}
+	<!-- Sole sbarrato: nessuna carta meteo disponibile -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<circle cx="32" cy="32" r="11" stroke={color} stroke-width="4" />
+		<path
+			d="M32 8 V16 M32 48 V56 M8 32 H16 M48 32 H56 M15 15 L21 21 M43 43 L49 49 M49 15 L43 21 M21 43 L15 49"
+			stroke={color}
+			stroke-width="4"
+			stroke-linecap="round"
+		/>
+		<path d="M12 52 L52 12" stroke={color} stroke-width="5" stroke-linecap="round" />
+	</svg>
+{/if}
+
+{#if name === 'lock_open'}
+	<!-- Lucchetto aperto: carta bloccabile -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<path
+			d="M22 28 V20 C22 10 42 10 42 20 V24"
+			stroke={color}
+			stroke-width="5"
+			stroke-linecap="round"
+		/>
+		<rect x="14" y="27" width="36" height="28" rx="5" stroke={color} stroke-width="4" />
+		<circle cx="32" cy="39" r="3.5" fill={color} />
+	</svg>
+{/if}
+
+{#if name === 'lock_closed'}
+	<!-- Lucchetto chiuso: carta bloccata -->
+	<svg
+		viewBox="0 0 64 64"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		class="{sizeClass} {className} inline-block shrink-0 align-middle"
+		style={inlineStyle}
+		aria-hidden="true"
+	>
+		<path
+			d="M22 28 V20 C22 10 42 10 42 20 V28"
+			stroke={color}
+			stroke-width="5"
+			stroke-linecap="round"
+		/>
+		<rect x="14" y="27" width="36" height="28" rx="5" stroke={color} stroke-width="4" />
+		<circle cx="32" cy="39" r="3.5" fill={color} />
 	</svg>
 {/if}

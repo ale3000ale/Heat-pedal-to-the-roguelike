@@ -1,0 +1,6 @@
+{
+  "maps": "board/maps",
+  "events": "board/events",
+  "destination": "cards/generics/weather",
+  "meteo": "cards/generics/weather"
+}

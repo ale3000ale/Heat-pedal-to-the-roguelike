@@ -100,7 +100,7 @@ Le regole del flusso restano quelle di docs/DRAFT_SPEC.md. Questo aggiornamento 
 - Race 1:N CardPlay; Pilot 1:N CardPlay (carte sponsor giocate in gara, sezione 14).
 - Race 1:N CardGift; Pilot 1:N CardGift (carte sponsor regalate con il tasto S, sezione 14).
 - Race N:1 User tramite `review_started_by_user_id` (revisore unico della gara, facoltativo).
-- Championship N:2 pool: una copia della pool delle modifiche e una della pool degli sponsor.
+- Championship N:2 pool di carte (una copia della pool delle modifiche e una della pool degli sponsor) e due pool di mappe/eventi, memorizzate come elenchi di ID del catalogo JSON.
 - Championship 1:N Pack (pacchetti del negozio); Championship 1:N PackPurchase (storico).
 - DeckPrototype: indipendente, ha un tipo (`modifiche` o `sponsor`); sorgente delle pool di ogni campionato.
 - ChampionshipDefaults: una sola riga con le impostazioni generali (regole dell'oro per gara, copiate su ogni nuovo campionato; `card_poll_seconds`, che non si copia e vale per tutti).
@@ -212,6 +212,10 @@ Il pilota può iscriversi solo se non partecipa a un altro campionato attivo. Lo
 - L'admin crea il campionato scegliendo due pool: una di modifiche e una di sponsor. Per ciascuna può scegliere una pool derivata o, come valore predefinito, la rispettiva pool di base. Può anche scegliere un template di negozio (sezione 13).
 - Il nome del campionato è unico senza distinguere maiuscole; la grafia scelta dall'admin è quella mostrata nell'interfaccia.
 - Il campionato riceve una copia indipendente di ciascuna delle due pool scelte.
+- Alla creazione il campionato riceve anche due pool, una di mappe e una di eventi, inizializzate con tutti gli ID presenti in `backend/JSON/maps.json` e `backend/JSON/events.json`. Nel campionato si salvano solo gli ID; nome, immagine e informazioni si rileggono dai JSON. Le carte aggiunte ai JSON dopo la creazione non entrano nelle pool esistenti e una pool esaurita resta vuota.
+- Il **setup della prossima gara** estrae una mappa e un evento dalle rispettive pool e ne salva i percorsi sul campionato. L'estrazione non consuma le pool: le due carte escono dalla pool alla prima registrazione dei risultati della gara. Annullare il setup svuota i percorsi senza restituire nulla alla pool, perché il consumo avviene solo a fine gara.
+- Admin e giudici possono preparare o annullare il setup. L'admin può vedere dalle impostazioni del campionato l'elenco completo delle due pool, con miniatura e informazioni di ogni carta e l'indicazione di quelle già uscite.
+- Dalla vista delle pool l'admin può espellere una carta (conferma: torna in pool con il pulsante verde) oppure bloccarla e sbloccarla (conferma). Le carte bloccate restano nella pool ma non sono estratte: se lo sono tutte, il setup non parte. Ogni modifica riguarda una sola carta e un solo stato alla volta; le modifiche sono riservate all'admin e vietate a campionato chiuso.
 - L'admin può chiudere un campionato anche se alcune gare non sono state create o completate. Dopo la chiusura, il campionato è in sola lettura.
 - L'admin può cancellare definitivamente solo un campionato chiuso.
 
@@ -247,7 +251,9 @@ Il pilota può iscriversi solo se non partecipa a un altro campionato attivo. Lo
 | 6° | 1 |
 | 7°–12° | 0 |
 
-- **Punti sponsor**: non dipendono dalla posizione, dipendono da come va la partita. Sono inseriti a mano per ogni pilota, valgono 0 se non indicati e non possono essere negativi. Vengono assegnati al pilota nel momento in cui la gara è terminata; in una correzione il pilota riceve (o perde) solo la differenza rispetto ai valori precedenti, senza scendere sotto zero.
+- **Punti sponsor**: non dipendono dalla posizione, dipendono da come va la partita. Ogni carta sponsor assegnata con il tasto S durante una gara in corso vale 1 punto sponsor per il pilota che la riceve; il punto è proposto nel modulo dei risultati quando il pilota entra in classifica, mentre chi è dichiarato assente non lo riceve. I punti restano modificabili a mano, valgono 0 se non indicati e non possono essere negativi. Vengono assegnati al pilota solo quando la gara è terminata; in una correzione il pilota riceve (o perde) solo la differenza rispetto ai valori precedenti, senza scendere sotto zero.
+- Gli effetti delle carte evento sono definiti in `regole effetti eventi.txt`. I codici `H±N` e `St±N` modificano il numero di carte Heat e Stress della mappa, mentre `lap±N` ne modifica i giri: i valori mostrati nella prossima gara sono mappa + evento e non scendono mai sotto zero; i giri sono indicati da un'icona a freccia oraria. Il codice `hand±N` resta informativo. I codici `S+N` e `pos1-A+N` propongono rispettivamente N punti sponsor in più per ogni pilota non ancora classificato e N punti extra ai primi A classificati: le proposte sono precompilate nel modulo risultati, restano modificabili a mano e valgono solo alla conferma. I punti extra sono salvati insieme a quelli di posizione e una correzione può modificarli.
+- Se l'evento indica un numero di carte sponsor, al termine della draft ogni pilota presente riceve quel numero di carte estratte a caso dalla pool sponsor del campionato, con probabilità proporzionale alle copie; gli assenti non le ricevono. Le carte entrano nell'inventario sponsor, vengono mostrate ai destinatari nello stesso popup delle carte ottenute e non valgono punti sponsor.
 - Un iscritto che non partecipa a una gara non ha una riga di risultato, ma viene mostrato nel dettaglio della gara con posizione assente, 0 punti e 0 punti sponsor.
 
 ### Classifica
@@ -417,6 +423,7 @@ La fase 13 ha sottofasi 13a-13g; il piano completo e le decisioni approvate sono
 ### Tasto S e notifica
 
 - Il tasto S dà al pilota una carta sponsor **casuale** dalla pool sponsor del campionato, con probabilità proporzionale alle copie rimaste. La copia passa dalla pool all'inventario del pilota, e viene creata una riga in `card_gift`; la carta è subito giocabile nella stessa gara.
+- Ogni assegnazione con il tasto S vale 1 punto sponsor, conteggiato dalle righe `card_gift` della gara e proposto nel modulo dei risultati. L'annullo entro 60 secondi elimina la riga e quindi anche il punto; il bonus e la rimozione carta del revisore non creano né eliminano righe `card_gift`, quindi non cambiano il punto.
 - Lo premono **giudice e admin**, dalla pagina della gara, su qualsiasi pilota iscritto non eliminato; il giocatore non ha più il tasto S. Chi lo preme vede solo "Carta assegnata a [nome]", non la carta. A livello di backend il giocatore può ancora usarlo solo sui propri piloti (404 sugli altri).
 - Con la pool sponsor vuota (409), senza gara in corso o con la gara in revisione il tasto S è rifiutato (409).
 - La notifica "Hai ottenuto una carta sponsor" va al proprietario del pilota e resta da leggere finché `seen_at` è vuoto: il giocatore la vede in un popup che si chiude solo con la X e, chiudendosi, segna come viste le notifiche del suo pilota nel campionato. Il bonus del revisore non crea notifiche.

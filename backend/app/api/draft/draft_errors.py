@@ -17,6 +17,7 @@ from app.services.draft.draft_snapshot import DraftSnapshotConflictError
 from app.services.draft.draft_transitions import DraftTransitionError, DraftTurnPermissionError
 from app.services.draft.draft_view import DraftNotFoundError
 from app.services.pilots.pilot_deck import GameDeckFullError, PilotCardNotFoundError
+from app.services.race.event_sponsors import EventSponsorCardsError
 from app.services.race.race_deck_readiness import GameDecksNotReadyError
 from app.services.race.races import RaceInProgressError
 from app.services.shop.shop_draw import PackSoldOutError
@@ -47,6 +48,8 @@ def draft_request(db: Session, operation: Callable[[], T]) -> T:
             raise HTTPException(409, "Dati delle carte o della preparazione non validi") from exc
         if isinstance(exc, GameDeckFullError):
             raise HTTPException(409, "Il mazzo contiene gia 15 carte") from exc
+        if isinstance(exc, EventSponsorCardsError):
+            raise HTTPException(409, str(exc)) from exc
         if isinstance(exc, PackSoldOutError):
             raise HTTPException(409, "Pool modifiche insufficiente: rileggere lo stato") from exc
         if isinstance(exc, (DraftLockedError, DraftPreparationError, DraftSnapshotConflictError,

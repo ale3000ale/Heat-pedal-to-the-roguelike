@@ -1,6 +1,9 @@
 from app.db.models.championship import Championship
 from app.db.models.deck import Deck, DeckPrototype
+from app.db.models.race import Race
 from app.services.cards.cards import CardEntry, dump_cards
+from app.services.race import event_sponsors
+from app.services.race.event_sponsors import deal_event_sponsor_cards
 from tests.test_card_judge import (
     CARD,
     cancel,
@@ -55,6 +58,21 @@ def test_inventory_counts_the_bonus_copies_from_the_s_key(make_client, session_f
     card = cards_of(inventory(admin, champ, race))[0]
     assert (card["total"], card["remaining"], card["gifted"], card["start"]) == (2, 0, 1, 1)
     assert card["pool_now"] == 1
+
+
+def test_event_cards_are_not_counted_as_s_key_bonus(
+    make_client, session_factory, monkeypatch
+):
+    admin, _, champ, pilot, race = scenario(
+        make_client, session_factory, copies=1, pool_copies=2
+    )
+    monkeypatch.setattr(event_sponsors, "event_sponsor_cards", lambda path: 1)
+    with session_factory() as db:
+        deal_event_sponsor_cards(db, db.get(Race, race), [pilot])
+        db.commit()
+    reviewing(admin, champ, race, pilot)
+    card = cards_of(inventory(admin, champ, race))[0]
+    assert (card["total"], card["remaining"], card["gifted"], card["start"]) == (2, 2, 0, 2)
 
 
 def test_a_cancelled_play_gives_the_copy_back(make_client, session_factory):

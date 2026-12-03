@@ -38,7 +38,7 @@ Si assegnano i punti classifica consueti; i punti sponsor guadagnati in gara si 
 
 **Stato attuale**
 
-L'applicazione implementa già la draft classica delle regole di Heat, gli inventari delle modifiche e degli sponsor, il mazzo da gioco con il controllo delle 15 carte, le gare con revisione, la classifica, la registrazione dei punti sponsor a fine gara e il Negozio. Restano da implementare la draft iniziale a 4 passate e l'assegnazione automatica del punto sponsor quando si riceve una carta sponsor in curva; nell'app le carte sponsor restano in un inventario separato, mentre al tavolo si aggiungono al mazzo di gioco.
+L'applicazione implementa la draft iniziale a quattro passate, con il tavolo da cinque carte e l'ordine a serpentina, la draft classica delle regole di Heat, gli inventari delle modifiche e degli sponsor, il mazzo da gioco con il controllo delle 15 carte, le gare con revisione, la classifica, la registrazione dei punti sponsor a fine gara con il punto automatico per ogni carta ricevuta con il tasto S, il Negozio e il tasto QR per aprire il sito dal telefono. Nell'app le carte sponsor restano in un inventario separato, mentre al tavolo si aggiungono al mazzo di gioco.
 
 ## Requisiti
 
@@ -75,13 +75,14 @@ L'applicazione implementa già la draft classica delle regole di Heat, gli inven
 
 **Draft**
 
-- Preparazione del draft, turni di scelta e mazzi che si compongono carta per carta.
+- Draft iniziale a quattro passate (tavolo da cinque carte, ordine a serpentina) e draft classica a una scelta; preparazione del draft, turni di scelta e mazzi che si compongono carta per carta.
 
 **Gestione e supporto**
 
 - Area admin per carte, pool, negozio, utenti e ruoli; trasferimenti di carte con salvataggio atomico e controllo delle versioni.
 - Aggiornamenti in tempo reale delle pagine tramite Server-Sent Events, senza ricaricare.
 - Produzione Wi-Fi/LAN: il server stampa a video l'indirizzo da usare dagli altri dispositivi, con QR di accesso.
+- Tasto **QR di accesso** nel menu, per tutti gli utenti collegati: mostra il codice e l'indirizzo per aprire Heat dal telefono; in produzione LAN usa l'indirizzo scelto dal launcher.
 
 ## Primo avvio
 
@@ -129,10 +130,10 @@ Nota per l'automazione: `python heat.py test` e `python heat.py check` non propa
 | `backend/media/` | Immagini delle carte, servite su `/media`. |
 | `frontend/src/routes/` | Pagine SvelteKit. |
 | `frontend/src/lib/` | Logica riusabile e componenti, con i test accanto ai file. |
-| `tools/` | Avvio e gateway LAN, controlli del frontend. |
+| `tools/` | Avvio e gateway LAN, controlli del frontend, strumento immagini di mappe ed eventi. |
 | `docs/` | Specifica, stato, note di lavoro e documentazione delle fasi. |
 | `database/` | Riferimento dello schema del database. |
-| `heat.py` | Setup, avvio, migrazioni, test, controlli e produzione. |
+| `heat.py` | Setup, avvio, migrazioni, test, controlli, produzione e strumento immagini. |
 
 ## Immagini delle carte
 
@@ -143,6 +144,16 @@ python -m app.scripts.resize_cards [cartella] [--dry-run]
 ```
 
 Le immagini dei pacchetti del Negozio stanno in `backend/media/pack/`.
+
+## Immagini di mappe ed eventi
+
+Le immagini stanno in `backend/media/board/maps` e `backend/media/board/events`. Per importarle apri lo strumento locale dal menu di `heat.py` o con:
+
+```
+python heat.py images
+```
+
+Si apre una pagina su `http://127.0.0.1:8765`. Scegli la cartella di destinazione (per esempio `events` o `maps`), carica una o più immagini e controlla anteprima e nome proposto: Invio o "Salva immagini" scrive i file, e se non cambi il nome resta quello del file caricato. Ogni immagine viene ridimensionata dentro la scatola 560x870 mantenendo il rapporto (le orizzontali restano orizzontali), convertita in WebP qualità 90 e salvata con un nome minuscolo a trattini; se il file esiste già riceve `-2`, `-3`, quindi nulla viene sovrascritto. La cartella deve stare dentro `backend/media/board`; gli originali caricati non vengono toccati. Opzioni: `python heat.py images --port 8765 --no-browser`.
 
 ## Documentazione
 
@@ -164,13 +175,13 @@ Non vanno inseriti nel repository ambiente virtuale, `node_modules`, database re
 
 ## Patch
 
-### Beta 0.8.1
+### 0.9.0
 
 Versione attuale, non definitiva.
 
-- Caricamento dei font senza bloccare il render della pagina.
-- Drawer di navigazione su schermi stretti: menu completo anche sotto i 768 px.
-- README riscritto per un pubblico esterno, con la modalità roguelike, i requisiti e i comandi.
-- Voci di navigazione allineate a `resolve()` di SvelteKit e test del QR eseguibile in CI senza la libreria installata.
+- Pool di mappe, eventi e meteo per campionato: la prossima gara viene estratta dalle pool e mostra i dati di mappa, evento e meteo nel pannello dedicato.
+- Strumento web per la gestione di media e JSON di mappe, eventi e meteo.
+- Effetti delle carte evento, distribuzione delle carte sponsor e punto sponsor automatico dal tasto S.
+- Draft della prima gara a quattro scelte, QR di accesso nel menu e impostazioni dell'oro per gara.
 
 Le note delle versioni precedenti sono in `docs/CHANGELOG.md`; la cronologia dettagliata è in `docs/HISTORY.md`.

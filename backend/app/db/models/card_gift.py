@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.sql import func
 
 from app.db.base import Base
@@ -18,6 +18,9 @@ class CardGift(Base):
     card_path = Column(String, nullable=False)
     created_at = Column(DateTime, nullable=False, server_default=func.now())
     seen_at = Column(DateTime, nullable=True)
+    # False per le carte iniziali dell'evento distribuite dopo il draft: vanno
+    # mostrate al pilota ma non valgono un punto sponsor come il tasto S.
+    counts_points = Column(Boolean, nullable=False, default=True, server_default="1")
 
     # Una conferma ritardata non deve riferirsi a un nuovo regalo con ID riciclato.
     __table_args__ = (

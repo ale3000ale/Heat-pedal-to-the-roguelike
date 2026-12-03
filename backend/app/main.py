@@ -10,6 +10,7 @@ from app.api.pilots.teams import router as teams_router
 from fastapi.staticfiles import StaticFiles
 from app.api.pilots.pilots import router as pilots_router
 from app.api.championship.championships import router as championships_router
+from app.api.championship.board_pools import router as board_pools_router
 from app.api.championship.pools import router as pools_router
 from app.api.race.races import router as races_router
 from app.api.admin.admin import router as admin_router
@@ -24,6 +25,7 @@ from app.api.admin.card_admin import router as card_admin_router
 from app.api.race.race_review import router as race_review_router
 from app.api.race.review_counts import router as review_counts_router
 from app.api.events import router as events_router
+from app.api.site import router as site_router
 from app.api.draft.draft import router as draft_router
 from app.api.draft.draft_errors import draft_locked_response
 from app.services.draft.draft_guards import DraftLockedError
@@ -66,6 +68,7 @@ app.include_router(teams_router, prefix="/api/teams")
 app.include_router(pilots_router, prefix="/api/pilots")
 app.include_router(pools_router, prefix="/api/pools")
 app.include_router(championships_router, prefix="/api/championships")
+app.include_router(board_pools_router, prefix="/api/championships")
 app.include_router(races_router, prefix="/api/championships")
 app.include_router(race_review_router, prefix="/api/championships")
 app.include_router(review_counts_router, prefix="/api/championships")
@@ -79,6 +82,7 @@ app.include_router(admin_router, prefix="/api/admin")
 app.include_router(admin_pilot_cards_router, prefix="/api/admin/championships")
 app.include_router(shop_router, prefix="/api/shop")
 app.include_router(events_router, prefix="/api/events")
+app.include_router(site_router, prefix="/api/site")
 app.include_router(draft_router, prefix="/api")
 
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)

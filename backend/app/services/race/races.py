@@ -4,6 +4,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.db.models.card_gift import CardGift
 from app.db.models.pilot import Pilot
 from app.db.models.race import Race, RaceResult
 from app.schemas.core.events import EventCreate
@@ -13,6 +14,7 @@ from app.services.championship.championships import (
     list_entrants,
     pilot_totals,
 )
+from app.services.championship.board_pools import consume_setup
 from app.services.core.event_log import append_event
 from app.services.draft.draft_guards import require_no_draft
 from app.services.championship.gold import award_race_gold, rules_of
@@ -134,14 +136,16 @@ def set_results(
     db: Session,
     championship_id: int,
     race_id: int,
-    entries: list[tuple[int, int]],
+    entries: list[tuple[int, ...]],
     can_correct: bool = False,
     absent: list[int] | None = None,
     reviewer_id: int | None = None,
 ) -> Race:
     """Salva risultati, saldi, revisione ed eventi con un solo commit.
 
-    entries contiene (pilota, sponsor) in ordine; absent elenca gli assenti.
+    entries contiene (pilota, sponsor, punti extra evento) in ordine; la terza
+    voce è facoltativa per i chiamanti che non usano gli effetti evento.
+    absent elenca gli assenti.
     can_correct permette la correzione; reviewer_id identifica chi termina.
     Ritorna la gara. Errori di dominio, SQL o evento causano rollback completo.
     La correzione non riavvia la revisione e non assegna nuovamente oro.
@@ -174,15 +178,27 @@ def _set_results(db, championship_id, race_id, entries, can_correct, absent, rev
     }
     if old_sponsor and not can_correct:
         raise RaceAlreadyClosedError
-    pilot_ids = [pilot_id for pilot_id, _ in entries]
+    normalized: list[tuple[int, int, int]] = []
+    for entry in entries:
+        if len(entry) == 2:
+            pilot_id, sponsor = entry
+            bonus = 0
+        elif len(entry) == 3:
+            pilot_id, sponsor, bonus = entry
+        else:
+            raise RaceResultError("Voce risultato non valida")
+        normalized.append((pilot_id, sponsor, bonus))
+    pilot_ids = [pilot_id for pilot_id, _, _ in normalized]
     if not pilot_ids:
         raise RaceResultError("Serve almeno un pilota")
     if len(pilot_ids) > MAX_RACE_PILOTS:
         raise RaceResultError(f"Una gara può avere al massimo {MAX_RACE_PILOTS} piloti")
     if len(set(pilot_ids)) != len(pilot_ids):
         raise RaceResultError("Pilota ripetuto")
-    if any(sponsor < 0 for _, sponsor in entries):
+    if any(sponsor < 0 for _, sponsor, _ in normalized):
         raise RaceResultError("I punti sponsor non possono essere negativi")
+    if any(bonus < 0 for _, _, bonus in normalized):
+        raise RaceResultError("I punti extra non possono essere negativi")
     entrants = list_entrants(db, championship_id)
     enrolled = {pilot.id for pilot in entrants}
     if not set(pilot_ids) <= enrolled:
@@ -197,16 +213,22 @@ def _set_results(db, championship_id, race_id, entries, can_correct, absent, rev
         if enrolled - set(pilot_ids) - set(absent):
             raise RaceResultError("Indica per ogni iscritto se ha partecipato o no")
     db.query(RaceResult).where(RaceResult.race_id == race.id).delete()
-    for position, (pilot_id, sponsor) in enumerate(entries, start=1):
+    for position, (pilot_id, sponsor, bonus) in enumerate(normalized, start=1):
         db.add(RaceResult(
             race_id=race.id, pilot_id=pilot_id, position=position,
-            points=POINTS_BY_POSITION.get(position, 0), sponsor_points=sponsor,
+            points=POINTS_BY_POSITION.get(position, 0) + bonus, sponsor_points=sponsor,
         ))
     db.flush()
     _sync_pilot_points(db, championship_id)
-    _apply_sponsor_delta(db, old_sponsor, dict(entries))
+    _apply_sponsor_delta(db, old_sponsor, {pilot_id: sponsor for pilot_id, sponsor, _ in normalized})
     if not old_sponsor:
         award_race_gold(entrants, rules_of(championship), pilot_ids)
+        # La gara è disputata: mappa ed evento escono dalla pool, il meteo solo con
+        # la modalità monouso attiva.
+        consume_setup(championship)
+        championship.next_map_path = None
+        championship.next_event_path = None
+        championship.next_meteo_path = None
         if reviewer_id is not None:
             race.review_started_at = datetime.now(timezone.utc)
             race.review_started_by_user_id = reviewer_id
@@ -234,9 +256,22 @@ def _apply_sponsor_delta(db: Session, old: dict[int, int], new: dict[int, int]) 
             pilot.sponsor = max(0, pilot.sponsor + new.get(pilot_id, 0) - old.get(pilot_id, 0))
 
 
+def suggested_sponsor_points(db: Session, race_id: int) -> dict[int, int]:
+    # Punti sponsor proposti dai tasti S della gara: ogni carta assegnata vale 1 punto.
+    # Il conteggio deriva da CardGift, quindi l'annullo entro 60 secondi elimina anche
+    # il punto. Il bonus e la rimozione del revisore non creano né eliminano righe qui.
+    # Le carte iniziali dell'evento hanno counts_points False e non valgono punti.
+    rows = db.execute(
+        select(CardGift.pilot_id, func.count(CardGift.id))
+        .where(CardGift.race_id == race_id, CardGift.counts_points.is_(True))
+        .group_by(CardGift.pilot_id)
+    )
+    return {pilot_id: count for pilot_id, count in rows}
+
+
 def race_table(
     db: Session, championship_id: int, race_id: int
-) -> tuple[Race, list[tuple[Pilot, int | None, int, int]]]:
+) -> tuple[Race, list[tuple[Pilot, int | None, int, int, int]]]:
     # Tutti gli iscritti: prima chi ha corso (per posizione), poi gli altri a 0 punti.
     race = get_race(db, championship_id, race_id)
     entrants = list_entrants(db, championship_id)
@@ -245,6 +280,10 @@ def race_table(
     }
     raced = sorted((p for p in entrants if p.id in results), key=lambda p: results[p.id].position)
     absent = [p for p in entrants if p.id not in results]
-    rows = [(p, results[p.id].position, results[p.id].points, results[p.id].sponsor_points) for p in raced]
-    rows += [(p, None, 0, 0) for p in absent]
+    rows = []
+    for pilot in raced:
+        result = results[pilot.id]
+        bonus = result.points - POINTS_BY_POSITION.get(result.position, 0)
+        rows.append((pilot, result.position, result.points, result.sponsor_points, bonus))
+    rows += [(p, None, 0, 0, 0) for p in absent]
     return race, rows

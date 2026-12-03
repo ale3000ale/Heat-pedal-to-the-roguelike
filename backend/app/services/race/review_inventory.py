@@ -80,10 +80,16 @@ def _pilot_cards(
     consumed = Counter(
         card_key(play.card_name) for play in plays if play.status == STATUS_CONSUMED
     )
+    # Solo le carte del tasto S sono bonus: quelle iniziali dell'evento fanno parte
+    # delle copie di partenza e non vanno sottratte dal totale.
     gifts = Counter(
         card_key(gift.card_name)
         for gift in db.scalars(
-            select(CardGift).where(CardGift.race_id == race.id, CardGift.pilot_id == pilot.id)
+            select(CardGift).where(
+                CardGift.race_id == race.id,
+                CardGift.pilot_id == pilot.id,
+                CardGift.counts_points.is_(True),
+            )
         )
     )
     labels = {key: (card.name, card.path) for key, card in inventory.items()}

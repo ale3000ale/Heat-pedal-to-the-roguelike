@@ -12,6 +12,12 @@
 	import { raceStatusView } from '$lib/race/race-status';
 	import { loadPollIntervalMs } from '$lib/cards/card-poll.svelte';
 	import { startChampionshipLive } from '$lib/championship/championship-live';
+	import {
+		genericCardImageUrl,
+		mapCountLabel,
+		nextRaceImageUrl,
+		nextRaceName
+	} from '$lib/championship/next-race-setup';
 	import type { CardGift } from '$lib/cards/card-play-types';
 	import type { ChampionshipDetail, Pilot } from '$lib/types';
 	import type { Race, Standing } from '$lib/race/race-types';
@@ -22,6 +28,7 @@
 	import PilotPickerDialog from '$lib/components/pilots/pilot-picker-dialog.svelte';
 	import PilotCardPlays from '$lib/components/pilots/pilot-card-plays.svelte';
 	import CardGiftPopup from '$lib/components/cards/card-gift-popup.svelte';
+	import ConfirmDialog from '$lib/components/shared/confirm-dialog.svelte';
 	import RacingIcon from '$lib/components/shared/racing-icon.svelte';
 
 	// Recuperato durante l'inizializzazione, mai dentro un gestore di clic.
@@ -35,6 +42,9 @@
 	let raceError = $state<string | null>(null);
 	let busy = $state(false);
 	let settingsOpen = $state(false);
+	let setupConfirmOpen = $state(false);
+	let cancelSetupConfirmOpen = $state(false);
+	let startConfirmOpen = $state(false);
 	let enrollOpen = $state(false);
 	let deckOpen = $state(false);
 	let gifts = $state<CardGift[]>([]);
@@ -56,6 +66,25 @@
 	);
 	let raceInProgress = $derived(races.some((race) => race.participants === 0));
 	let raceUnfinished = $derived(races.some((race) => race.status !== 'closed'));
+	let mapName = $derived(championship ? nextRaceName(championship.next_map_path) : null);
+	let mapUrl = $derived(championship ? nextRaceImageUrl(championship.next_map_path) : null);
+	let eventName = $derived(championship ? nextRaceName(championship.next_event_path) : null);
+	let eventUrl = $derived(championship ? nextRaceImageUrl(championship.next_event_path) : null);
+	let meteoUrl = $derived(championship ? nextRaceImageUrl(championship.next_meteo_path) : null);
+	let meteoName = $derived(championship?.next_meteo_name ?? null);
+	let meteoHeatDeck = $derived(championship?.next_meteo_heat_deck ?? 0);
+	let meteoHeatTrash = $derived(championship?.next_meteo_heat_trash ?? 0);
+	let eventLabels = $derived(championship?.next_event_labels ?? []);
+	let stressImageUrl = genericCardImageUrl('stress');
+	let heatImageUrl = genericCardImageUrl('heat');
+	let stressLabel = $derived(mapCountLabel(championship?.next_map_stress));
+	let heatLabel = $derived(mapCountLabel(championship?.next_map_heat));
+	let curveLabel = $derived(mapCountLabel(championship?.next_map_curve));
+	let caselleLabel = $derived(mapCountLabel(championship?.next_map_caselle));
+	let lapsLabel = $derived(mapCountLabel(championship?.next_map_laps));
+	let setupReady = $derived(
+		mapName !== null && mapUrl !== null && eventName !== null && eventUrl !== null
+	);
 	let canGift = $derived(
 		championship !== null && !championship.is_closed && auth.canManageRaces && raceInProgress
 	);
@@ -116,6 +145,8 @@
 		raceError = null;
 		busy = false;
 		settingsOpen = false;
+		setupConfirmOpen = false;
+		startConfirmOpen = false;
 		enrollOpen = false;
 		deckOpen = false;
 		if (!userId) return;
@@ -179,6 +210,64 @@
 	function openDeck() {
 		if (deckMode === 'choose') deckOpen = true;
 		else if (enrolled.length > 0) goToDeck(enrolled[0]);
+	}
+
+	/** Estrae mappa ed evento, poi rilegge lo snapshot con la stessa coda live.
+	 * Dopo await aggiorna messaggi e busy solo per la stessa pagina e generazione.
+	 */
+	async function setupRace(): Promise<void> {
+		if (busy || !championship) return;
+		const active = currentLive;
+		const championshipId = Number(page.params.id);
+		const sessionKey = auth.sessionKey;
+		if (championship.id !== championshipId) {
+			raceError = 'Campionato non disponibile: rileggi la pagina.';
+			return;
+		}
+		const isCurrent = () =>
+			active === currentLive &&
+			sessionKey === auth.sessionKey &&
+			championshipId === Number(page.params.id);
+		raceError = null;
+		busy = true;
+		try {
+			await api(`/championships/${championshipId}/setup`, { method: 'POST' });
+			if (isCurrent()) await active?.refresh();
+		} catch (cause) {
+			if (isCurrent())
+				raceError = cause instanceof Error ? cause.message : 'Estrazione non riuscita';
+		} finally {
+			if (isCurrent()) busy = false;
+		}
+	}
+
+	/** Annulla il setup senza restituire le carte alla pool, poi rilegge lo snapshot.
+	 * Dopo await aggiorna messaggi e busy solo per la stessa pagina e generazione.
+	 */
+	async function cancelSetup(): Promise<void> {
+		if (busy || !championship) return;
+		const active = currentLive;
+		const championshipId = Number(page.params.id);
+		const sessionKey = auth.sessionKey;
+		if (championship.id !== championshipId) {
+			raceError = 'Campionato non disponibile: rileggi la pagina.';
+			return;
+		}
+		const isCurrent = () =>
+			active === currentLive &&
+			sessionKey === auth.sessionKey &&
+			championshipId === Number(page.params.id);
+		raceError = null;
+		busy = true;
+		try {
+			await api(`/championships/${championshipId}/setup`, { method: 'DELETE' });
+			if (isCurrent()) await active?.refresh();
+		} catch (cause) {
+			if (isCurrent())
+				raceError = cause instanceof Error ? cause.message : 'Annullamento non riuscito';
+		} finally {
+			if (isCurrent()) busy = false;
+		}
 	}
 
 	/** Apre la preparazione nel registro globale, senza creare direttamente una gara.
@@ -369,6 +458,220 @@
 			</div>
 		</div>
 
+		{#if setupReady && !championship.is_closed}
+			<div class="relative rounded-2xl border border-red-500/30 bg-[#121622] shadow-xl">
+				<div
+					class="flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-red-500/20 bg-[#1a1218] px-5 py-4"
+				>
+					<div class="flex items-center gap-2.5">
+						<div
+							class="flex h-9 w-9 items-center justify-center rounded-lg bg-red-500/20 text-red-400"
+						>
+							<RacingIcon name="flags" size="sm" />
+						</div>
+						<div>
+							<h2 class="font-racing text-2xl font-bold tracking-wide text-white uppercase">
+								PROSSIMA GARA
+							</h2>
+							<p class="mt-0.5 text-xs text-muted-foreground">
+								Mappa ed evento estratti per la gara successiva
+							</p>
+						</div>
+					</div>
+					<div class="ml-auto flex items-center gap-3">
+						<span class="flex items-center gap-2 text-red-400">
+							<span class="setup-spia h-2.5 w-2.5 rounded-full bg-red-500"></span>
+							<span class="font-racing text-xs font-bold tracking-wider uppercase">In attesa</span>
+						</span>
+						{#if auth.canManageRaces}
+							<Button
+								size="sm"
+								variant="destructive"
+								class="h-9 w-9 shrink-0 p-0"
+								aria-label="Annulla setup"
+								title="Annulla setup"
+								disabled={busy}
+								onclick={() => (cancelSetupConfirmOpen = true)}
+							>
+								<RacingIcon name="trash" size="sm" />
+							</Button>
+						{/if}
+					</div>
+				</div>
+				<div class="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+					<figure class="relative rounded-xl bg-[#161a26]">
+						<figcaption class="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-2 sm:px-4">
+							<span
+								class="min-w-0 flex-1 truncate font-racing text-xl font-bold tracking-wider text-white uppercase sm:text-2xl"
+							>
+								{mapName}
+							</span>
+							<div class="flex min-w-0 items-center gap-1 sm:gap-2">
+								<span
+									class="relative flex h-8 w-8 shrink-0 items-center justify-center text-amber-400 sm:h-9 sm:w-9"
+									title="Curve"
+								>
+									<RacingIcon name="speedometer" size="xl" />
+									<span
+										class="absolute inset-0 flex items-center justify-center font-racing text-[15px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:text-[17px]"
+									>
+										{curveLabel}
+									</span>
+								</span>
+								<span
+									class="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-white/20 bg-white/10 font-racing text-[15px] font-bold text-white sm:h-9 sm:w-9 sm:text-[17px]"
+									title="Caselle"
+								>
+									{caselleLabel}
+								</span>
+								<span
+									class="relative flex h-8 w-8 shrink-0 items-center justify-center text-sky-400 sm:h-9 sm:w-9"
+									title="Giri (mappa + evento)"
+								>
+									<RacingIcon name="lap" size="xl" />
+									<span
+										class="absolute inset-0 flex items-center justify-center font-racing text-[15px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:text-[17px]"
+									>
+										{lapsLabel}
+									</span>
+								</span>
+							</div>
+						</figcaption>
+						<div class="flex justify-center pr-1 pb-3 pl-6 sm:px-2 sm:pb-4">
+							<div class="relative w-fit max-w-full">
+								<img
+									src={mapUrl}
+									alt={`Mappa ${mapName}`}
+									class="block h-40 w-auto max-w-full sm:h-64"
+								/>
+								<div
+									class="absolute top-1/2 left-0 z-20 w-16 -translate-x-[80%] -translate-y-1/2 sm:w-24"
+									title={meteoName ? `Meteo: ${meteoName}` : 'Nessuna carta meteo disponibile'}
+								>
+									{#if meteoUrl}
+										<img
+											src={meteoUrl}
+											alt={`Meteo ${meteoName ?? ''}`}
+											class="w-full rounded border border-white/20 object-contain shadow-lg"
+										/>
+									{:else}
+										<div
+											class="flex aspect-[560/360] w-full items-center justify-center rounded border border-white/20 bg-[#121622] text-sky-300"
+											aria-label="Nessuna carta meteo disponibile"
+										>
+											<RacingIcon name="weather_none" size="xl" />
+										</div>
+									{/if}
+								</div>
+								<div
+									class="absolute top-1/2 right-0 z-20 flex translate-x-[80%] -translate-y-1/2 flex-col items-center gap-1"
+								>
+									<div
+										class="relative h-10 w-7 sm:h-12 sm:w-8"
+										title="Carte Stress (mappa + evento + meteo)"
+									>
+										<img
+											src={stressImageUrl}
+											alt="Carta stress"
+											class="h-10 w-7 object-contain sm:h-12 sm:w-8"
+										/>
+										<span
+											class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
+										>
+											{stressLabel}
+										</span>
+									</div>
+									<div class="flex flex-col items-center gap-1">
+										<div
+											class="relative h-10 w-7 sm:h-12 sm:w-8"
+											title="Carte Heat (mappa + evento + meteo)"
+										>
+											<img
+												src={heatImageUrl}
+												alt="Carta heat"
+												class="h-10 w-7 object-contain sm:h-12 sm:w-8"
+											/>
+											<span
+												class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
+											>
+												{heatLabel}
+											</span>
+										</div>
+										{#if meteoHeatDeck > 0}
+											<div
+												class="relative h-10 w-7 sm:h-12 sm:w-8"
+												title={`Carte Heat spostate nel mazzo: ${meteoHeatDeck}`}
+											>
+												<img
+													src={heatImageUrl}
+													alt="Carte heat nel mazzo"
+													class="h-10 w-7 object-contain sm:h-12 sm:w-8"
+												/>
+												<span
+													class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
+												>
+													{meteoHeatDeck}
+												</span>
+												<span
+													class="absolute -right-1 -bottom-1 rounded bg-black/80 p-0.5 text-sky-300"
+												>
+													<RacingIcon name="deck_import" size={14} />
+												</span>
+											</div>
+										{/if}
+										{#if meteoHeatTrash > 0}
+											<div
+												class="relative h-10 w-7 sm:h-12 sm:w-8"
+												title={`Carte Heat spostate nel cestino: ${meteoHeatTrash}`}
+											>
+												<img
+													src={heatImageUrl}
+													alt="Carte heat nel cestino"
+													class="h-10 w-7 object-contain sm:h-12 sm:w-8"
+												/>
+												<span
+													class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
+												>
+													{meteoHeatTrash}
+												</span>
+												<span
+													class="absolute -right-1 -bottom-1 rounded bg-black/80 p-0.5 text-red-300"
+												>
+													<RacingIcon name="trash_import" size={14} />
+												</span>
+											</div>
+										{/if}
+									</div>
+								</div>
+							</div>
+						</div>
+					</figure>
+					<figure class="overflow-hidden rounded-xl bg-[#161a26]">
+						<figcaption
+							class="px-4 py-2 font-racing text-sm font-bold tracking-wider text-red-400 uppercase"
+						>
+							EVENTO: {eventName}
+						</figcaption>
+						<img
+							src={eventUrl}
+							alt={`Evento ${eventName}`}
+							class="h-56 w-full object-contain p-3 sm:h-64"
+						/>
+						{#if eventLabels.length}
+							<p class="border-t border-white/10 px-4 py-2 text-xs text-muted-foreground">
+								Effetti evento:
+								{#each eventLabels as label, index (index)}
+									<span class="mr-1 inline-block rounded bg-white/5 px-1.5 py-0.5 text-white"
+										>{label}</span
+									>
+								{/each}
+							</p>
+						{/if}
+					</figure>
+				</div>
+			</div>
+		{/if}
+
 		<!-- Grand Prix Leaderboard / Classifica Ufficiale -->
 		<div class="overflow-hidden rounded-2xl border border-white/10 bg-[#121622] shadow-xl">
 			<div
@@ -555,7 +858,7 @@
 				{#if auth.canManageRaces && !championship.is_closed}
 					<Button
 						size="sm"
-						onclick={createRace}
+						onclick={() => (setupReady ? (startConfirmOpen = true) : (setupConfirmOpen = true))}
 						disabled={busy ||
 							$draftHost.busy ||
 							$draftHost.status === 'blocked' ||
@@ -566,7 +869,7 @@
 							: ''}"
 					>
 						<RacingIcon name="flags" size="xs" class="mr-1.5" />
-						Nuova Gara
+						{setupReady ? 'AVVIA GARA' : 'SETUP GARA'}
 					</Button>
 				{/if}
 			</div>
@@ -641,6 +944,30 @@
 				ondeleted={afterDelete}
 			/>
 		{/if}
+
+		<ConfirmDialog
+			bind:open={setupConfirmOpen}
+			title="Setup gara"
+			message="Vuoi preparare la prossima gara?"
+			confirmLabel="Prepara"
+			onconfirm={setupRace}
+		/>
+
+		<ConfirmDialog
+			bind:open={cancelSetupConfirmOpen}
+			title="Annullare il setup?"
+			message="Mappa ed evento della prossima gara vengono rimossi dal setup. Le carte restano nella pool e potranno essere estratte di nuovo."
+			confirmLabel="Annulla setup"
+			onconfirm={cancelSetup}
+		/>
+
+		<ConfirmDialog
+			bind:open={startConfirmOpen}
+			title="Avvia gara"
+			message="Vuoi iniziare la gara?"
+			confirmLabel="Avvia"
+			onconfirm={createRace}
+		/>
 
 		<EnrollPilotDialog
 			bind:open={enrollOpen}
