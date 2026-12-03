@@ -500,15 +500,13 @@
 				</div>
 				<div class="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
 					<figure class="relative rounded-xl bg-[#161a26]">
-						<figcaption
-							class="grid grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-1 px-2 py-2 sm:flex sm:items-center sm:gap-2 sm:px-4"
-						>
+						<figcaption class="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-2 sm:px-4">
 							<span
-								class="col-span-3 row-start-1 min-w-0 truncate font-racing text-2xl font-bold tracking-wider text-white uppercase"
+								class="min-w-0 flex-1 truncate font-racing text-xl font-bold tracking-wider text-white uppercase sm:text-2xl"
 							>
 								{mapName}
 							</span>
-							<div class="col-start-1 row-start-2 flex min-w-0 items-center gap-1 sm:gap-2">
+							<div class="flex min-w-0 items-center gap-1 sm:gap-2">
 								<span
 									class="relative flex h-8 w-8 shrink-0 items-center justify-center text-amber-400 sm:h-9 sm:w-9"
 									title="Curve"
@@ -538,112 +536,114 @@
 									</span>
 								</span>
 							</div>
-							<div
-								class="col-start-2 row-start-2 w-16 justify-self-center sm:absolute sm:top-[58%] sm:left-3 sm:z-20 sm:w-20 sm:-translate-x-[35%] sm:-translate-y-1/2"
-								title={meteoName ? `Meteo: ${meteoName}` : 'Nessuna carta meteo disponibile'}
-							>
-								{#if meteoUrl}
-									<img
-										src={meteoUrl}
-										alt={`Meteo ${meteoName ?? ''}`}
-										class="w-full rounded border border-white/20 object-contain shadow-lg"
-									/>
-								{:else}
-									<div
-										class="flex aspect-[560/360] w-full items-center justify-center rounded border border-white/20 bg-[#121622] text-sky-300"
-										aria-label="Nessuna carta meteo disponibile"
-									>
-										<RacingIcon name="weather_none" size="xl" />
-									</div>
-								{/if}
-							</div>
-							<div
-								class="col-start-3 row-start-2 flex shrink-0 items-center gap-1 justify-self-end sm:absolute sm:top-[58%] sm:right-12 sm:-translate-y-1/2 sm:flex-col"
-							>
+						</figcaption>
+						<div class="flex justify-center pr-1 pb-3 pl-6 sm:px-2 sm:pb-4">
+							<div class="relative w-fit max-w-full">
+								<img
+									src={mapUrl}
+									alt={`Mappa ${mapName}`}
+									class="block h-40 w-auto max-w-full sm:h-64"
+								/>
 								<div
-									class="relative h-10 w-7 sm:h-12 sm:w-8"
-									title="Carte Stress (mappa + evento + meteo)"
+									class="absolute top-1/2 left-0 z-20 w-16 -translate-x-[80%] -translate-y-1/2 sm:w-24"
+									title={meteoName ? `Meteo: ${meteoName}` : 'Nessuna carta meteo disponibile'}
 								>
-									<img
-										src={stressImageUrl}
-										alt="Carta stress"
-										class="h-10 w-7 object-contain sm:h-12 sm:w-8"
-									/>
-									<span
-										class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
-									>
-										{stressLabel}
-									</span>
+									{#if meteoUrl}
+										<img
+											src={meteoUrl}
+											alt={`Meteo ${meteoName ?? ''}`}
+											class="w-full rounded border border-white/20 object-contain shadow-lg"
+										/>
+									{:else}
+										<div
+											class="flex aspect-[560/360] w-full items-center justify-center rounded border border-white/20 bg-[#121622] text-sky-300"
+											aria-label="Nessuna carta meteo disponibile"
+										>
+											<RacingIcon name="weather_none" size="xl" />
+										</div>
+									{/if}
 								</div>
-								<div class="flex flex-col items-center gap-1">
+								<div
+									class="absolute top-1/2 right-0 z-20 flex translate-x-[80%] -translate-y-1/2 flex-col items-center gap-1"
+								>
 									<div
 										class="relative h-10 w-7 sm:h-12 sm:w-8"
-										title="Carte Heat (mappa + evento + meteo)"
+										title="Carte Stress (mappa + evento + meteo)"
 									>
 										<img
-											src={heatImageUrl}
-											alt="Carta heat"
+											src={stressImageUrl}
+											alt="Carta stress"
 											class="h-10 w-7 object-contain sm:h-12 sm:w-8"
 										/>
 										<span
 											class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
 										>
-											{heatLabel}
+											{stressLabel}
 										</span>
 									</div>
-									{#if meteoHeatDeck > 0}
+									<div class="flex flex-col items-center gap-1">
 										<div
 											class="relative h-10 w-7 sm:h-12 sm:w-8"
-											title={`Carte Heat spostate nel mazzo: ${meteoHeatDeck}`}
+											title="Carte Heat (mappa + evento + meteo)"
 										>
 											<img
 												src={heatImageUrl}
-												alt="Carte heat nel mazzo"
+												alt="Carta heat"
 												class="h-10 w-7 object-contain sm:h-12 sm:w-8"
 											/>
 											<span
 												class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
 											>
-												{meteoHeatDeck}
-											</span>
-											<span
-												class="absolute -right-1 -bottom-1 rounded bg-black/80 p-0.5 text-sky-300"
-											>
-												<RacingIcon name="deck_import" size={14} />
+												{heatLabel}
 											</span>
 										</div>
-									{/if}
-									{#if meteoHeatTrash > 0}
-										<div
-											class="relative h-10 w-7 sm:h-12 sm:w-8"
-											title={`Carte Heat spostate nel cestino: ${meteoHeatTrash}`}
-										>
-											<img
-												src={heatImageUrl}
-												alt="Carte heat nel cestino"
-												class="h-10 w-7 object-contain sm:h-12 sm:w-8"
-											/>
-											<span
-												class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
+										{#if meteoHeatDeck > 0}
+											<div
+												class="relative h-10 w-7 sm:h-12 sm:w-8"
+												title={`Carte Heat spostate nel mazzo: ${meteoHeatDeck}`}
 											>
-												{meteoHeatTrash}
-											</span>
-											<span
-												class="absolute -right-1 -bottom-1 rounded bg-black/80 p-0.5 text-red-300"
+												<img
+													src={heatImageUrl}
+													alt="Carte heat nel mazzo"
+													class="h-10 w-7 object-contain sm:h-12 sm:w-8"
+												/>
+												<span
+													class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
+												>
+													{meteoHeatDeck}
+												</span>
+												<span
+													class="absolute -right-1 -bottom-1 rounded bg-black/80 p-0.5 text-sky-300"
+												>
+													<RacingIcon name="deck_import" size={14} />
+												</span>
+											</div>
+										{/if}
+										{#if meteoHeatTrash > 0}
+											<div
+												class="relative h-10 w-7 sm:h-12 sm:w-8"
+												title={`Carte Heat spostate nel cestino: ${meteoHeatTrash}`}
 											>
-												<RacingIcon name="trash_import" size={14} />
-											</span>
-										</div>
-									{/if}
+												<img
+													src={heatImageUrl}
+													alt="Carte heat nel cestino"
+													class="h-10 w-7 object-contain sm:h-12 sm:w-8"
+												/>
+												<span
+													class="absolute inset-0 flex items-center justify-center font-racing text-xl leading-none font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:text-2xl"
+												>
+													{meteoHeatTrash}
+												</span>
+												<span
+													class="absolute -right-1 -bottom-1 rounded bg-black/80 p-0.5 text-red-300"
+												>
+													<RacingIcon name="trash_import" size={14} />
+												</span>
+											</div>
+										{/if}
+									</div>
 								</div>
 							</div>
-						</figcaption>
-						<div class="relative">
-							<img
-								src={mapUrl}
-								alt={`Mappa ${mapName}`}
-								class="relative z-10 h-56 w-full object-contain p-3 sm:h-64"
-							/>
 						</div>
 					</figure>
 					<figure class="overflow-hidden rounded-xl bg-[#161a26]">
