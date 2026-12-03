@@ -175,13 +175,13 @@ Non vanno inseriti nel repository ambiente virtuale, `node_modules`, database re
 
 ## Patch
 
-### Beta 0.8.1
+### 0.9.0
 
 Versione attuale, non definitiva.
 
-- Caricamento dei font senza bloccare il render della pagina.
-- Drawer di navigazione su schermi stretti: menu completo anche sotto i 768 px.
-- README riscritto per un pubblico esterno, con la modalità roguelike, i requisiti e i comandi.
-- Voci di navigazione allineate a `resolve()` di SvelteKit e test del QR eseguibile in CI senza la libreria installata.
+- Pool di mappe, eventi e meteo per campionato: la prossima gara viene estratta dalle pool e mostra i dati di mappa, evento e meteo nel pannello dedicato.
+- Strumento web per la gestione di media e JSON di mappe, eventi e meteo.
+- Effetti delle carte evento, distribuzione delle carte sponsor e punto sponsor automatico dal tasto S.
+- Draft della prima gara a quattro scelte, QR di accesso nel menu e impostazioni dell'oro per gara.
 
 Le note delle versioni precedenti sono in `docs/CHANGELOG.md`; la cronologia dettagliata è in `docs/HISTORY.md`.
