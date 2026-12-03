@@ -6,9 +6,11 @@ from pathlib import Path
 from PIL import Image
 
 from tools.image_tool.conversion import (
+    FORMATS,
     ImageToolError,
     create_media_folder,
     fit_image,
+    format_box,
     load_image,
     resolve_destination,
     slugify,
@@ -34,6 +36,23 @@ class ConversionTests(unittest.TestCase):
     def test_small_image_is_not_enlarged(self):
         fitted = fit_image(load_image(image_bytes((100, 150))))
         self.assertEqual(fitted.size, (100, 150))
+
+    def test_weather_format_fits_the_landscape_box(self):
+        box = FORMATS["weather"]
+        self.assertEqual(box, (1000, 746))
+        self.assertEqual(
+            fit_image(load_image(image_bytes((2000, 1000))), box).size, (1000, 500)
+        )
+        self.assertEqual(
+            fit_image(load_image(image_bytes((2000, 2000))), box).size, (746, 746)
+        )
+
+    def test_format_box_defaults_and_rejects_unknown_names(self):
+        self.assertEqual(format_box(""), FORMATS["standard"])
+        self.assertEqual(format_box(" Standard "), FORMATS["standard"])
+        self.assertEqual(format_box("weather"), FORMATS["weather"])
+        with self.assertRaises(ImageToolError):
+            format_box("panorama")
 
     def test_invalid_file_raises(self):
         with self.assertRaises(ImageToolError):

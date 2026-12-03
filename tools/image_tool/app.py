@@ -12,17 +12,20 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from tools.image_tool.conversion import (
+    DEFAULT_FORMAT,
     DEFAULT_NAME,
+    MAX_SIZE,
     MAX_UPLOAD_BYTES,
     ImageToolError,
     create_media_folder,
     default_destination,
+    format_box,
     list_destinations,
     load_image,
     resolve_destination,
@@ -47,7 +50,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 DEFAULT_MEDIA_DIR = ROOT / "backend" / "media"
 DEFAULT_JSON_DIR = ROOT / "backend" / "json"
 DEFAULT_STATE_PATH = Path(__file__).resolve().parent / "state.json"
-STATE_KINDS = ("events", "maps", "destination")
+STATE_KINDS = ("events", "maps", "meteo", "destination")
 ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 _STATE_LOCK = threading.Lock()
 
@@ -127,10 +130,10 @@ class Staging:
         self.items: dict[str, StagedImage] = {}
         self.lock = threading.Lock()
 
-    def add(self, image, original: str) -> tuple[str, StagedImage]:
+    def add(self, image, original: str, box: tuple[int, int] = MAX_SIZE) -> tuple[str, StagedImage]:
         staged_id = uuid.uuid4().hex
         path = self.directory / f"{staged_id}.webp"
-        width, height = save_webp(image, path)
+        width, height = save_webp(image, path, box)
         item = StagedImage(
             path=path,
             suggested=Path(original).stem or DEFAULT_NAME,
@@ -350,7 +353,14 @@ def create_app(
             raise _store_error(exc) from exc
 
     @app.post("/api/upload")
-    async def upload(files: list[UploadFile] = File(...)):
+    async def upload(
+        files: list[UploadFile] = File(...),
+        image_format: str = Form(DEFAULT_FORMAT, alias="format"),
+    ):
+        try:
+            box = format_box(image_format)
+        except ImageToolError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         items = []
         errors = []
         for file in files:
@@ -360,7 +370,7 @@ def create_app(
                 if len(data) > MAX_UPLOAD_BYTES:
                     raise ImageToolError("File troppo grande (massimo 25 MB)")
                 image = load_image(data)
-                staged_id, item = staging.add(image, original)
+                staged_id, item = staging.add(image, original, box)
             except (ValueError, OSError) as exc:
                 errors.append({"filename": original, "message": str(exc)})
             else:

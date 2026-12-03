@@ -164,32 +164,42 @@ come passi del setup.
   `tools/image_tool/conversion.py:72-151`.
 - Stato della cartella: `GET /api/media/last-folder?kind=...` restituisce l'ultima cartella del tipo,
   `POST` la salva con scrittura atomica UTF-8 in `tools/image_tool/state.json` senza toccare gli altri
-  tipi; oltre a `events` e `maps` esiste `destination` per la cartella di salvataggio dei media.
+  tipi; oltre a `events`, `maps` e `meteo` esiste `destination` per la cartella di salvataggio dei media.
   Valori non validi o cartelle sparite ricadono sulla radice:
   `tools/image_tool/app.py:58-108`, `tools/image_tool/app.py:286-304`.
-- JSON: `events.json` e `maps.json` usano modelli Pydantic con `id` intero nascosto, autogenerato
+- JSON: `events.json`, `maps.json` e `meteo.json` usano modelli Pydantic con `id` intero nascosto, autogenerato
   incrementale e conservato in modifica; campi obbligatori, `StrictInt >= 0`, path immagine esistente
   dentro `backend/media`, unicità case-insensitive di nome e path con errore
   `errore elemento già esistente`, e scrittura atomica UTF-8. `repair_items` all'apertura elimina le
   chiavi sconosciute e imposta a `null` i campi mancanti o non validi, riscrivendo il file; l'ID resta
   un intero positivo univoco e i duplicati vengono solo segnalati. `maps.json` include `sezioni`, lista
-  di interi non negativi (anche vuota), e i campi obbligatori `stress` ed `heat`, anch'essi `StrictInt >= 0`:
+  di interi non negativi (anche vuota), e i campi obbligatori `stress` ed `heat`, anch'essi `StrictInt >= 0`.
+  `meteo.json` ha `heat` e `stress` interi con segno (anche negativi), `heatDeck` e `heatTrash` `StrictInt >= 0`
+  ed `effect` testuale obbligatorio:
   `tools/image_tool/json_store.py:17-56`,
   `tools/image_tool/json_store.py:59-101`, `tools/image_tool/json_store.py:117-224`,
   `tools/image_tool/json_store.py:227-290`.
-- Convertitore: file fino a 25 MB, scatola massima 560x870 senza ingrandire, orientamento EXIF e
-  WebP qualità 90 scritto su temporaneo e sostituito solo dopo verifica:
-  `tools/image_tool/conversion.py:9-69`.
-- UI: barra `Media` / `JSON` con sottomenù `Mappe` ed `Eventi`, schede con immagine e valori, modale
+- Convertitore: file fino a 25 MB, scatole massime per formato (`standard` 560x870, `weather` 1000x746)
+  senza ingrandire, orientamento EXIF e WebP qualità 90 scritto su temporaneo e sostituito solo dopo
+  verifica; `format_box` rifiuta i formati sconosciuti:
+  `tools/image_tool/conversion.py:9-82`.
+- UI: barra `Media` / `JSON` con sottomenù `Mappe`, `Eventi` e `Meteo`, schede con immagine e valori, modale
   di modifica con anteprima dell'immagine in cima, path prima del nome, autofill del nome dal file,
   conferma, aggiunta vuota, esploratore a cartelle con breadcrumb e pulsante `Su`, ricerca limitata
   alla cartella aperta, cartella iniziale ripristinata per tipo di JSON, campi `Stress` e `Heat` per le
-  mappe, campo `Dimensione sezioni` che genera N input numerici senza stepper (rimossi anche da tutti gli
+  mappe, campi `heat`/`stress` con segno e `heatDeck`/`heatTrash` non negativi per il meteo, campi
+  numerici che partono da `0` quando l'elemento è nuovo o il valore è `null`, campo
+  `Dimensione sezioni` che genera N input numerici senza stepper (rimossi anche da tutti gli
   altri campi), schede con errori in
   cima con triangolo rosso semi-trasparente sull'immagine che evidenzia i campi problematici, e avviso
   `File JSON creato` con solo `OK`:
   `tools/image_tool/static/index.html`, `tools/image_tool/static/app.js`,
   `tools/image_tool/static/style.css`.
+- Formato dei media: nella vista `Media` il selettore `Standard` / `Weather` sceglie la scatola di
+  conversione applicata al caricamento; il formato viaggia nel campo `format` di `/api/upload` e compare
+  nella riga di ogni immagine in coda. Un formato nuovo si aggiunge come voce di `FORMATS`:
+  `tools/image_tool/static/app.js`, `tools/image_tool/app.py:352-380`,
+  `tools/image_tool/conversion.py:9-27`.
 - Destinazione dei media: il campo di testo è sostituito da un pulsante che apre l'esploratore in
   modalità cartella, con `Seleziona questa cartella` e `Crea cartella`; la cartella creata diventa
   subito la destinazione e l'ultima scelta è ricordata con `kind=destination`:

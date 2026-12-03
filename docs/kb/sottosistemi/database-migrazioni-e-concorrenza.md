@@ -50,9 +50,9 @@ schema e lock/versioni. Le altre schede citano le colonne che usano e linkano qu
 - Alembic usa `DATABASE_URL`, metadata dei modelli e `render_as_batch=True`:
   `backend/alembic/env.py:6-16`, `backend/alembic/env.py:31-44`.
 - Catena letta da `backend/alembic/versions/`: radice `3201b138ce2e` (`down_revision=None`) in
-  `backend/alembic/versions/3201b138ce2e_schema_iniziale.py:15-16`; testa `b8f4e2a1c7d9` in
-  `backend/alembic/versions/b8f4e2a1c7d9_next_race_setup.py:5-6` (nessuna migrazione successiva
-  lo dichiara come `down_revision`). Il file conta 24 revisioni, inclusa un'unione con due padri
+  `backend/alembic/versions/3201b138ce2e_schema_iniziale.py:15-16`; testa `e6a1c4d9b2f7` in
+  `backend/alembic/versions/e6a1c4d9b2f7_pool_meteo.py` (nessuna migrazione successiva
+  lo dichiara come `down_revision`). Il file conta 27 revisioni, inclusa un'unione con due padri
   in `backend/alembic/versions/b2d6f0a4c8e1_unione_teste_negozio.py:11-12`.
 - Il confronto migrazioni/modelli usa un database temporaneo e verifica tabelle e colonne:
   `backend/tests/test_migrations.py:14-33`. Non è stato eseguito.
@@ -104,7 +104,7 @@ Nessuno di essi è stato eseguito; i conteggi riportati in altre fasi non vengon
 
 - **Osservato:** URL, engine, PRAGMA, configurazione Alembic, revisioni lette, testo del lock,
   versioni ORM, chiamate al lock e test individuati.
-- **Dedotto dal codice:** la testa Alembic è `b8f4e2a1c7d9`; le operazioni che rileggono stato
+- **Dedotto dal codice:** la testa Alembic è `e6a1c4d9b2f7`; le operazioni che rileggono stato
   prima di scrivere usano il lock condiviso; i retry sono deliberatamente limitati.
 - **Non verificato:** database SQLite reale, indici effettivi, esito di upgrade/downgrade,
   backup, esecuzione test, CI e comportamento sotto carico.

@@ -33,7 +33,21 @@ Nessun conteggio di test o warning inventato, nessun test locale o collaudo brow
 Backend consolidato e verificato in CI. Frontend draft e collaudo browser restano da svolgere con approvazione separata. La PR 18 resta in bozza; nessun merge autorizzato.
 <!-- draft-backend-current:end -->
 
-Ultimo aggiornamento: 2026-11-24
+Ultimo aggiornamento: 2026-12-02
+
+## Meteo nello strumento di sviluppo (0.9) - 2026-12-02
+
+Sul ramo `feat/meteo` lo strumento in `tools/image_tool` ha una terza vista JSON, `Meteo`, che legge e scrive `backend/JSON/meteo.json` con le stesse schede di mappe ed eventi. Ogni elemento ha un `id` intero nascosto e autogenerato, `nome`, `image` (file esistente dentro `backend/media`, univoco), `heat` e `stress` interi con segno, `heatDeck` e `heatTrash` interi non negativi, ed `effect` testuale obbligatorio; la riparazione all'apertura imposta a `null` i campi mancanti o non validi, i duplicati di nome o path restano segnalati e la cartella media usata per ultima è ricordata per `meteo` come per le altre collezioni. Nella finestra di modifica i campi numerici partono da `0` quando l'elemento è nuovo o il valore è `null`.
+
+La vista `Media` ha un selettore di formato applicato al caricamento: `Standard` mantiene la scatola 560x870, `Weather` usa 1000x746 (rapporto circa 1,34) per le carte meteo orizzontali; il formato scelto compare nella riga di ogni immagine in coda. Formati nuovi si aggiungono come voci della mappa `FORMATS` in `tools/image_tool/conversion.py`. Nessuna modifica a backend, frontend, database, migrazioni o dipendenze.
+
+Controlli locali osservati: 80 test isolati dello strumento passati con `backend/.venv/Scripts/python.exe -m unittest tools.image_tool.tests.test_app tools.image_tool.tests.test_json_store tools.image_tool.tests.test_conversion -v`; `node --check tools/image_tool/static/app.js` e `git diff --check` riusciti. Non eseguiti suite applicativa, avvio reale dello strumento, browser, CI, `setup`, `start` o `migrate`; la UI resta da provare visivamente.
+
+## Meteo nei campionati (0.9) - 2026-12-02
+
+Sul ramo `feat/meteo` ogni campionato ha una terza pool di board, `meteo`, accanto a mappe ed eventi: legge `backend/JSON/meteo.json` e salva solo gli ID in `meteo_pool_ids`; il percorso estratto è `next_meteo_path` e il flag `meteo_single_use` (default disattivato) decide se la carta esce dalla pool alla prima registrazione dei risultati. Il setup estrae anche il meteo senza errore se la pool è vuota; la carta viene mostrata sul bordo sinistro della mappa, centrata verticalmente e larga circa un quarto (area circa un sedicesimo), con un sole sbarrato al posto della carta assente. I modificatori `heat` e `stress` si sommano a mappa ed evento; `heatDeck` e `heatTrash` vengono sottratti dal totale Heat e rappresentati da due miniature sotto il conteggio con le icone freccia-in-mazzo e freccia-in-cestino. Nel pannello admin “Pool meteo” lo switch “Monouso” chiede conferma a ogni cambio; disattivandolo tutte le carte tornano in pool, e il meteo non ha lucchetto di blocco.
+
+La migrazione `e6a1c4d9b2f7` (`backend/alembic/versions/e6a1c4d9b2f7_pool_meteo.py`) è stata applicata al database reale dopo backup verificato (`backend/heat.db.bak-20261202-203046`, 499712 byte, `integrity_check=ok`, SHA-256 `48E0D6F4CDF48D2595DD6ED181542AD6439A3E5DA0CF0CF81E294B0B6B731C75`): tre campionati con pool `[1,2,3,4,5,6]`, `meteo_single_use=0` e setup mappa/evento azzerato. Controlli locali osservati: 969 test backend completi (4 warning, 14 subtest), `npm run check` senza errori, 730 test frontend e build riuscita; `git diff --check` senza errori di spaziatura (solo warning LF/CRLF); `downgrade` a `base` provato su un database temporaneo. Non eseguiti test browser, lint completo, `setup` o `start`; nessuna operazione VCS.
 
 ## Punto sponsor automatico dal tasto S (0.9) - 2026-11-22
 

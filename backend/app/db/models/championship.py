@@ -42,17 +42,21 @@ class Championship(GoldRulesMixin, Base):
     pool_deck_id = Column(Integer, ForeignKey("deck.id"), nullable=True)
     # Copia della pool degli sponsor.
     sponsor_pool_deck_id = Column(Integer, ForeignKey("deck.id"), nullable=True)
-    # Pool del campionato per mappe ed eventi: array JSON di soli ID del catalogo.
+    # Pool del campionato per mappe, eventi e meteo: array JSON di soli ID del catalogo.
     # NULL significa pool mai inizializzata, [] significa pool esaurita.
     map_pool_ids = Column(Text, nullable=True)
     event_pool_ids = Column(Text, nullable=True)
+    meteo_pool_ids = Column(Text, nullable=True)
     # ID delle carte bloccate dall'estrazione, ancora separate in mappe ed eventi.
-    # NULL significa nessun blocco, [] significa nessuna carta bloccata.
+    # NULL significa nessun blocco, [] significa nessuna carta bloccata. Il meteo non ha blocco.
     map_blocked_ids = Column(Text, nullable=True)
     event_blocked_ids = Column(Text, nullable=True)
-    # Mappa ed evento estratti per la prossima gara; null finché non sono stati preparati.
+    # Mappa, evento e meteo estratti per la prossima gara; null finché non sono stati preparati.
     next_map_path = Column(String, nullable=True)
     next_event_path = Column(String, nullable=True)
+    next_meteo_path = Column(String, nullable=True)
+    # Se vero, la carta meteo esce dalla pool alla prima registrazione dei risultati.
+    meteo_single_use = Column(Boolean, nullable=False, default=False, server_default="0")
     __table_args__ = (UniqueConstraint("name_key", name="uq_championship_name_key"),)
 
 

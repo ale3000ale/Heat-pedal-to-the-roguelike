@@ -48,6 +48,19 @@ class JsonStoreTests(unittest.TestCase):
     def valid_item(self):
         return validate_item("maps", self.map_payload(), self.media, [])
 
+    def meteo_payload(self, **overrides):
+        payload = {
+            "nome": "Pioggia",
+            "image": "board/maps/ITALIA.webp",
+            "heat": -1,
+            "stress": -2,
+            "heatDeck": 1,
+            "heatTrash": 0,
+            "effect": "Scia solo in quarta marcia.",
+        }
+        payload.update(overrides)
+        return payload
+
     def test_next_id_is_incremental(self):
         self.assertEqual(next_id([]), 1)
         self.assertEqual(next_id([{"id": 1}, {"id": 3}]), 4)
@@ -96,7 +109,77 @@ class JsonStoreTests(unittest.TestCase):
     def test_missing_file_is_empty(self):
         self.assertEqual(load_items(self.json_dir, "events", self.media), [])
         self.assertEqual(load_items(self.json_dir, "maps", self.media), [])
+        self.assertEqual(load_items(self.json_dir, "meteo", self.media), [])
         self.assertFalse(file_path(self.json_dir, "maps").exists())
+
+    def test_meteo_accepts_signed_heat_and_stress(self):
+        item = validate_item("meteo", self.meteo_payload(), self.media, [])
+        self.assertEqual(item["id"], 1)
+        self.assertEqual((item["heat"], item["stress"]), (-1, -2))
+        self.assertEqual((item["heatDeck"], item["heatTrash"]), (1, 0))
+        self.assertEqual(item["effect"], "Scia solo in quarta marcia.")
+
+    def test_meteo_rejects_negative_heat_deck_and_trash(self):
+        for field in ("heatDeck", "heatTrash"):
+            with self.subTest(field=field), self.assertRaises(StoreError):
+                validate_item("meteo", self.meteo_payload(**{field: -1}), self.media, [])
+
+    def test_meteo_requires_name_image_and_effect(self):
+        for field in ("nome", "effect"):
+            payload = self.meteo_payload()
+            payload[field] = "  "
+            with self.subTest(field=field), self.assertRaises(StoreError):
+                validate_item("meteo", payload, self.media, [])
+        with self.assertRaises(StoreError):
+            validate_item(
+                "meteo", self.meteo_payload(image="board/missing.webp"), self.media, []
+            )
+
+    def test_load_repairs_meteo_fields_keeping_signed_numbers(self):
+        self.json_dir.mkdir(parents=True)
+        raw = [
+            {
+                "nome": "Pioggia",
+                "image": "board/maps/ITALIA.webp",
+                "heat": -2,
+                "stress": "1",
+                "heatDeck": -1,
+                "heatTrash": 0,
+                "effect": "",
+                "extra": "da eliminare",
+            }
+        ]
+        path = file_path(self.json_dir, "meteo")
+        path.write_text(json.dumps(raw), encoding="utf-8")
+        items, changed = repair_items(self.json_dir, "meteo", self.media)
+        self.assertTrue(changed)
+        self.assertEqual(
+            items[0],
+            {
+                "id": 1,
+                "nome": "Pioggia",
+                "image": "board/maps/ITALIA.webp",
+                "heat": -2,
+                "stress": None,
+                "heatDeck": None,
+                "heatTrash": 0,
+                "effect": None,
+            },
+        )
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), items)
+
+    def test_meteo_duplicates_on_name_and_image(self):
+        item = validate_item("meteo", self.meteo_payload(), self.media, [])
+        with self.assertRaises(StoreError) as raised:
+            validate_item("meteo", self.meteo_payload(nome="PIOGGIA"), self.media, [item])
+        self.assertEqual(raised.exception.status_code, 409)
+        with self.assertRaises(StoreError):
+            validate_item(
+                "meteo",
+                self.meteo_payload(nome="Altro", image="BOARD/MAPS/italia.webp"),
+                self.media,
+                [item],
+            )
 
     def test_load_repairs_missing_empty_and_invalid_fields(self):
         self.json_dir.mkdir(parents=True)

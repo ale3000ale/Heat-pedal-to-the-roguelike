@@ -1,4 +1,4 @@
-"""Avvio dello strumento di sviluppo per media e JSON di mappe ed eventi."""
+"""Avvio dello strumento di sviluppo per media e JSON di mappe, eventi e meteo."""
 import argparse
 import socket
 import threading
@@ -23,7 +23,7 @@ def port_is_free(port: int) -> bool:
 
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(
-        description="Strumento locale di sviluppo per media e JSON di mappe ed eventi"
+        description="Strumento locale di sviluppo per media e JSON di mappe, eventi e meteo"
     )
     parser.add_argument(
         "--port",

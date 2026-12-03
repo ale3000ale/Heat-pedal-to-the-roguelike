@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import Session
 
 import app.config
-from app.db.models import CardGift, Championship, Deck, Pilot, Race, User
+from app.db.models import CardGift, Deck, Pilot, Race, User
 from tests.test_card_gifts import gift, scenario
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -47,12 +47,16 @@ def _seed(engine):
         decks = [Deck(cards="[]") for _ in range(3)]
         db.add_all([user, *decks])
         db.flush()
-        # Questa revisione non ha ancora le colonne del setup: inserimento Core
-        # con le sole colonne presenti, senza usare il modello corrente.
+        # Questa revisione non ha ancora le colonne del setup: inserimento SQL
+        # con le sole colonne presenti, senza usare il modello corrente (che ha
+        # default Python come meteo_single_use, assente in questa revisione).
         result = db.execute(
-            Championship.__table__.insert().values(name="Migration", name_key="migration")
+            text(
+                "INSERT INTO championship (name, name_key, is_closed) "
+                "VALUES ('Migration', 'migration', 0)"
+            )
         )
-        championship_id = result.inserted_primary_key[0]
+        championship_id = result.lastrowid
         pilot = Pilot(
             name="Migration Pilot", name_key="migration pilot", user_id=user.id,
             inventory_deck_id=decks[0].id, sponsor_inventory_deck_id=decks[1].id,

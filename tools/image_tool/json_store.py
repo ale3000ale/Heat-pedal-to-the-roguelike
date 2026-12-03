@@ -1,4 +1,4 @@
-"""Archiviazione e validazione dei JSON di mappe ed eventi.
+"""Archiviazione e validazione dei JSON di mappe, eventi e meteo.
 
 I file vivono in ``backend/json``; i percorsi ``image`` sono relativi a
 ``backend/media``, come quelli usati dal backend. Nessuna dipendenza nuova:
@@ -14,10 +14,11 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator
 
-KINDS = ("events", "maps")
+KINDS = ("events", "maps", "meteo")
 FIELD_NAMES = {
     "events": ("nome", "image", "effetto", "sponsor", "fotografi"),
     "maps": ("nome", "image", "giri", "curve", "caselle", "stress", "heat", "sezioni"),
+    "meteo": ("nome", "image", "heat", "stress", "heatDeck", "heatTrash", "effect"),
 }
 IMAGE_SUFFIXES = frozenset({".webp", ".png", ".jpg", ".jpeg"})
 _LOCK = threading.RLock()
@@ -50,6 +51,10 @@ def _valid_id(value: Any) -> bool:
 
 def _valid_number(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _valid_integer(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _valid_sections(value: Any) -> bool:
@@ -102,12 +107,34 @@ class MapItem(BaseModel):
         return value
 
 
-def model_for(kind: str) -> type[EventItem] | type[MapItem]:
-    """Modello Pydantic associato a una delle due colezioni note."""
+class MeteoItem(BaseModel):
+    """Una riga del JSON del meteo."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: StrictInt = Field(default=0, ge=0)
+    nome: str
+    image: str
+    heat: StrictInt
+    stress: StrictInt
+    heatDeck: StrictInt = Field(ge=0)
+    heatTrash: StrictInt = Field(ge=0)
+    effect: str
+
+    @field_validator("nome", "effect")
+    @classmethod
+    def campi_obbligatori(cls, value: Any) -> Any:
+        return _required(value)
+
+
+def model_for(kind: str) -> type[EventItem] | type[MapItem] | type[MeteoItem]:
+    """Modello Pydantic associato a una delle collezioni note."""
     if kind == "events":
         return EventItem
     if kind == "maps":
         return MapItem
+    if kind == "meteo":
+        return MeteoItem
     raise StoreError(f"Collezione sconosciuta: {kind}", 404)
 
 
@@ -138,17 +165,20 @@ def file_path(json_dir: Path, kind: str) -> Path:
     return json_dir / f"{kind}.json"
 
 
-def _repaired_field(field: str, value: Any, media_dir: Path) -> Any:
+def _repaired_field(kind: str, field: str, value: Any, media_dir: Path) -> Any:
     """Ritorna il valore valido oppure None, senza sollevare errori."""
     if field == "image":
         try:
             return validate_image_path(value, media_dir)
         except StoreError:
             return None
-    if field in ("nome", "effetto", "fotografi"):
+    if field in ("nome", "effetto", "fotografi", "effect"):
         stripped = _strip(value)
         return stripped if isinstance(stripped, str) and stripped else None
-    if field in ("sponsor", "giri", "curve", "caselle", "stress", "heat"):
+    if field in ("heat", "stress"):
+        valid = _valid_integer if kind == "meteo" else _valid_number
+        return value if valid(value) else None
+    if field in ("sponsor", "giri", "curve", "caselle", "heatDeck", "heatTrash"):
         return value if _valid_number(value) else None
     if field == "sezioni":
         return [entry for entry in value] if _valid_sections(value) else None
@@ -186,7 +216,7 @@ def repair_items(json_dir: Path, kind: str, media_dir: Path) -> tuple[list[dict[
                     item[field] = None
                     changed = True
                     continue
-                repaired = _repaired_field(field, item[field], media_dir)
+                repaired = _repaired_field(kind, field, item[field], media_dir)
                 if repaired != item[field]:
                     item[field] = repaired
                     changed = True

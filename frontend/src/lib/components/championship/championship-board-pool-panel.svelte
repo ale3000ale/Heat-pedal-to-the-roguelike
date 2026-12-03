@@ -5,6 +5,7 @@
 		boardPoolImageUrl,
 		fetchBoardPool,
 		updateBoardPoolCard,
+		updateMeteoSingleUse,
 		type BoardPool,
 		type BoardPoolCard,
 		type BoardPoolCardPatch,
@@ -14,7 +15,7 @@
 	import ConfirmDialog from '$lib/components/shared/confirm-dialog.svelte';
 	import RacingIcon from '$lib/components/shared/racing-icon.svelte';
 
-	// Pool di mappe o eventi del campionato: tutte le carte del catalogo, con lo
+	// Pool di mappe, eventi o meteo del campionato: tutte le carte del catalogo, con lo
 	// stato in pool / fuori pool. Le carte sono orizzontali: nome sopra, immagine
 	// e informazioni sotto; quelle fuori pool sono scure, semi-trasparenti e
 	// contrassegnate dall'icona rossa.
@@ -38,10 +39,15 @@
 	let pending = $state<PendingChange | null>(null);
 	let confirmOpen = $state(false);
 	let busy = $state(false);
+	let pendingSingleUse = $state<boolean | null>(null);
+	let confirmSingleUseOpen = $state(false);
+	let singleUseBusy = $state(false);
 
+	let isMeteo = $derived(kind === 'meteo');
 	let inPool = $derived(pool?.cards.filter((card) => card.in_pool).length ?? 0);
+	let singleUse = $derived(pool?.single_use ?? false);
 
-	// Nelle mappe "Sezioni" va sempre da solo; negli eventi la riga propria è l'effetto.
+	// Nelle mappe "Sezioni" va sempre da solo; per eventi e meteo la riga propria è l'effetto.
 	function ownLine(label: string): boolean {
 		return kind === 'mappe' ? label === 'Sezioni' : label === 'Effetto';
 	}
@@ -98,6 +104,29 @@
 		}
 	}
 
+	function askSingleUse(enabled: boolean) {
+		if (singleUseBusy) return;
+		pendingSingleUse = enabled;
+		actionError = null;
+		confirmSingleUseOpen = true;
+	}
+
+	async function confirmSingleUse() {
+		if (pendingSingleUse === null || singleUseBusy) return;
+		singleUseBusy = true;
+		const enabled = pendingSingleUse;
+		try {
+			pool = await updateMeteoSingleUse(championshipId, enabled);
+			actionError = null;
+		} catch (e) {
+			actionError = errorMessage(e);
+		} finally {
+			singleUseBusy = false;
+			pendingSingleUse = null;
+			confirmSingleUseOpen = false;
+		}
+	}
+
 	onMount(async () => {
 		try {
 			pool = await fetchBoardPool(championshipId, kind);
@@ -119,9 +148,45 @@
 		{#if actionError}
 			<p class="text-sm text-destructive" role="alert">{actionError}</p>
 		{/if}
+		{#if isMeteo}
+			<div
+				class="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#161a26] px-4 py-3"
+			>
+				<div>
+					<p class="font-racing text-sm font-bold tracking-wider text-white uppercase">Monouso</p>
+					<p class="text-xs text-muted-foreground">
+						{singleUse
+							? 'La carta estratta esce dalla pool alla prima gara.'
+							: 'Le carte restano nella pool anche dopo essere state estratte.'}
+					</p>
+				</div>
+				<button
+					type="button"
+					role="switch"
+					aria-checked={singleUse}
+					aria-label="Monouso"
+					disabled={singleUseBusy}
+					class="relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 {singleUse
+						? 'bg-emerald-500'
+						: 'bg-white/20'}"
+					onclick={() => askSingleUse(!singleUse)}
+				>
+					<span
+						class="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform"
+						class:translate-x-5={singleUse}
+					></span>
+				</button>
+			</div>
+		{/if}
 		<p class="text-sm text-muted-foreground">
-			{pool.cards.length} carte, {inPool} ancora in pool. Le carte fuori pool sono già state usate in
-			una gara.
+			{pool.cards.length} carte, {inPool} ancora in pool.
+			{#if isMeteo}
+				{singleUse
+					? 'Con il monouso attivo la carta estratta esce dalla pool dopo la gara.'
+					: 'Le carte fuori pool non verranno estratte.'}
+			{:else}
+				Le carte fuori pool sono già state usate in una gara.
+			{/if}
 		</p>
 		{#if pool.cards.length === 0}
 			<p class="text-sm text-muted-foreground">Nessuna carta nel catalogo.</p>
@@ -187,7 +252,7 @@
 										<RacingIcon name="deck_import" size="md" />
 									</button>
 								{/if}
-								{#if card.in_pool}
+								{#if card.in_pool && !isMeteo}
 									<button
 										type="button"
 										class="rounded bg-black/70 p-1 hover:bg-black/90"
@@ -233,5 +298,17 @@
 		message={pending.message}
 		confirmLabel={pending.confirmLabel}
 		onconfirm={confirmChange}
+	/>
+{/if}
+
+{#if pendingSingleUse !== null}
+	<ConfirmDialog
+		bind:open={confirmSingleUseOpen}
+		title={pendingSingleUse ? 'Attivare il monouso?' : 'Disattivare il monouso?'}
+		message={pendingSingleUse
+			? 'Con il monouso attivo la carta meteo estratta esce dalla pool alla prima gara, come mappe ed eventi.'
+			: 'Disattivandolo tutte le carte meteo tornano nella pool e le estrazioni non le rimuoveranno più.'}
+		confirmLabel={pendingSingleUse ? 'Attiva monouso' : 'Disattiva monouso'}
+		onconfirm={confirmSingleUse}
 	/>
 {/if}

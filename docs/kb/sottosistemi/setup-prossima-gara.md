@@ -17,10 +17,10 @@ comportamento descritto sotto è evidenza da codice e test, non un requisito.
 
 ## Perimetro ed esclusioni
 
-**Incluso:** estrazione di mappa ed evento dalle pool del campionato (catalogo in
-`backend/JSON/maps.json` e `events.json`), persistenza dei due percorsi sul campionato,
-segnale `championship.setup_changed`, pulsante `SETUP GARA` / `AVVIA GARA`, sezione
-“PROSSIMA GARA”, annullamento del setup e consumo delle due carte dalla pool alla prima
+**Incluso:** estrazione di mappa, evento e meteo dalle pool del campionato (catalogo in
+`backend/JSON/maps.json`, `events.json` e `meteo.json`), persistenza dei tre percorsi sul
+campionato, segnale `championship.setup_changed`, pulsante `SETUP GARA` / `AVVIA GARA`, sezione
+“PROSSIMA GARA”, annullamento del setup e consumo delle carte dalla pool alla prima
 registrazione dei risultati o alla chiusura del campionato.
 
 **Escluso:** regole interne della draft, creazione ed esecuzione della gara, regole dei mazzi
@@ -105,6 +105,67 @@ Aggiornamento successivo; le sezioni seguenti restano riferite allo stato preced
   backend completi (4 warning, 14 subtest), `npm run check` senza errori, 729 test
   frontend e build riuscita. Non sono stati eseguiti lint completo, prova browser o
   migrazione sul database reale; nessuna operazione VCS.
+
+## Meteo e carte Heat nella prossima gara (2 dicembre 2026)
+
+Aggiornamento successivo; le sezioni seguenti restano riferite allo stato precedente.
+
+- Catalogo e pool: `backend/JSON/meteo.json` contiene sei carte con `id`, `nome`, `image`,
+  `heat`, `stress`, `heatDeck`, `heatTrash` ed `effect` (codice non interpretato). Sul
+  campionato la pool è `meteo_pool_ids` (testo JSON nullable, come mappe ed eventi), il
+  percorso estratto è `next_meteo_path` e il flag `meteo_single_use` (booleano non nullo,
+  default `0`) è in `backend/app/db/models/championship.py`. Il meteo non ha blocco: l'API
+  rifiuta `blocked` con 422; restano solo togli/reinserisci.
+- Migrazione `e6a1c4d9b2f7`
+  (`backend/alembic/versions/e6a1c4d9b2f7_pool_meteo.py`) aggiunge le tre colonne,
+  inizializza `meteo_pool_ids` dagli ID di `meteo.json` e azzera `next_map_path` e
+  `next_event_path` sui campionati esistenti, perché i setup preparati prima del meteo non
+  hanno la carta. Applicata al database reale dopo backup verificato
+  (`backend/heat.db.bak-20261202-203046`, 499712 byte, `integrity_check=ok`, SHA-256
+  `48E0D6F4CDF48D2595DD6ED181542AD6439A3E5DA0CF0CF81E294B0B6B731C75`): versione
+  `e6a1c4d9b2f7`, `integrity_check=ok`, tre campionati con pool `[1,2,3,4,5,6]`,
+  `meteo_single_use=0` e setup azzerato. Il `downgrade` a `base` è stato provato su un
+  database temporaneo e lascia solo `alembic_version`.
+- Servizio `backend/app/services/championship/board_pools.py`: `meteo` fa parte di
+  `POOL_KINDS`, `POOL_COLUMNS` e `CATALOG_FILES`; `initialize_pools` inizializza anche la
+  pool meteo. `draw_card` non consuma. `consume_setup` toglie mappe ed eventi sempre e il
+  meteo solo con `meteo_single_use` attivo. `set_single_use` attiva/disattiva il flag in
+  lock SQLite: disattivandolo tutte le carte del catalogo tornano nella pool, attivandolo la
+  pool resta com'è.
+- Setup: `backend/app/services/championship/race_setup.py` estrae il meteo con
+  `_draw_meteo`, che restituisce `None` senza errore se la pool è vuota o le immagini
+  mancano; `cancel_next_race` azzera anche `next_meteo_path`. `meteo_stats` legge nome,
+  modificatori e carte Heat spostate; `race_map_stats` applica `heat` e `stress` della carta
+  e sottrae `heatDeck + heatTrash` dal totale Heat della mappa, senza scendere sotto zero.
+  Il consumo alla prima registrazione dei risultati e alla chiusura del campionato azzera
+  anche il percorso meteo (`backend/app/services/race/races.py`,
+  `backend/app/services/championship/championships.py`).
+- API: `GET /api/championships/{id}/board-pools/meteo` restituisce `single_use`;
+  `PUT /api/championships/{id}/board-pools/meteo/single-use` con body `{enabled}` è solo
+  admin e risponde 409 a campionato chiuso o lock occupato. Il dettaglio del campionato
+  espone `next_meteo_path`, `next_meteo_name`, `next_meteo_heat`, `next_meteo_stress`,
+  `next_meteo_heat_deck`, `next_meteo_heat_trash` in
+  `backend/app/schemas/championship/championship.py` e
+  `backend/app/api/championship/championships.py`.
+- Frontend: pulsante “Pool meteo” in `championship-settings.svelte`; nel pannello
+  `championship-board-pool-panel.svelte` lo switch “Monouso” (`role="switch"`,
+  `aria-checked`) chiede conferma a ogni cambio con `ConfirmDialog` e non mostra il lucchetto
+  per il meteo. Nella sezione “PROSSIMA GARA” la carta meteo sta sul bordo sinistro della
+  mappa, centrata verticalmente, larga un quarto (area circa un sedicesimo) e tradotta
+  dell'80% fuori; se manca compare un sole sbarrato (`weather_none`). Le miniature
+  `heatDeck` e `heatTrash`, se maggiori di zero, stanno sotto il conteggio Heat e usano
+  rispettivamente le icone `deck_import` e `trash_import` in `racing-icon.svelte`.
+  Tipi e client in `frontend/src/lib/types.ts` e
+  `frontend/src/lib/championship/board-pool-api.ts`.
+- Test: nuovi casi in `backend/tests/test_championship_race_setup.py` (estrazione meteo e
+  modificatori, pool vuota senza errore, persistenza senza monouso, consumo con monouso,
+  ripristino disattivandolo, blocco rifiutato, permessi e campionato chiuso). Il seed del
+  test di migrazione `backend/tests/test_card_gift_autoincrement.py` inserisce ora il
+  campionato con SQL e le sole colonne presenti nella revisione precedente.
+  `frontend/src/lib/championship/board-pool-api.spec.ts` copre il nuovo endpoint.
+  Verifiche osservate il 2 dicembre 2026: 969 test backend completi (4 warning, 14 subtest),
+  `npm run check` senza errori, 730 test frontend e build riuscita; `git diff --check` senza
+  errori di spaziatura (solo avvisi LF/CRLF). Nessun test browser o lint completo.
 
 ## Pool di mappe ed eventi (24 novembre 2026)
 
@@ -280,7 +341,9 @@ Rivalutare la scheda quando cambia una delle fonti pertinenti, non a ogni commit
   `backend/app/db/models/card_gift.py`,
   `backend/alembic/versions/b8f4e2a1c7d9_next_race_setup.py`,
   `backend/alembic/versions/c1d5e9f3a7b2_pool_mappe_eventi.py`,
-  `backend/alembic/versions/f3b7d9e5a2c1_carte_evento_senza_punti.py`.
+  `backend/alembic/versions/d4f7a2c9e1b3_blocco_carte_pool.py`,
+  `backend/alembic/versions/f3b7d9e5a2c1_carte_evento_senza_punti.py`,
+  `backend/alembic/versions/e6a1c4d9b2f7_pool_meteo.py`.
 - `frontend/src/routes/championships/[id]/+page.svelte`,
   `frontend/src/lib/championship/next-race-setup.ts`,
   `frontend/src/lib/championship/board-pool-api.ts`,
